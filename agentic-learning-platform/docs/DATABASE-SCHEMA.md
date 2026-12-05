@@ -24,3 +24,14 @@ Use stable foreign keys and unique constraints for accepted turns, submissions, 
 The public attempt representation contains the presentation, status, and allowed feedback. Keep private snapshot fields behind the assessment worker path. Scope operations and joins to the authenticated learner. Use seeded demo accounts and resettable demo data for v1. For a pilot with real learners, the maintainer must be able to delete owned records, including transcripts, evidence, attempts, and per-learner caches, through the Orchestrator repository.
 
 Reusable teaching entries live behind the [shared library interface](TEACHING-LIBRARY.md), outside the private learner records.
+
+## Initial curriculum repository
+
+The [SQLite slice](../backend/app/db/database.py) persists goal previews,
+versioned plans, and reserved Planner operations. The proposal is one validated
+JSON value per published version for this slice. Publication links it to an
+owned preview with a foreign key and enforces one active version per learner.
+Operations are keyed by learner and request ID and store the action, input
+fingerprint, frozen request, expiry, claim token, and accepted result. The token
+keeps an expired worker from applying effects after a newer claim takes over.
+The reservation and result writes use separate short transactions.

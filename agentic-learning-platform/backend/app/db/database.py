@@ -1,0 +1,64 @@
+"""SQLite schema and transaction boundary for the curriculum workflow slice."""
+
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS goal_previews (
+    learner_id TEXT NOT NULL,
+    preview_id TEXT NOT NULL,
+    preview_json TEXT NOT NULL,
+    PRIMARY KEY (learner_id, preview_id)
+);
+
+CREATE TABLE IF NOT EXISTS curricula (
+    learner_id TEXT NOT NULL,
+    version INTEGER NOT NULL CHECK (version > 0),
+    preview_id TEXT NOT NULL,
+    proposal_json TEXT NOT NULL,
+    active INTEGER NOT NULL CHECK (active IN (0, 1)),
+    PRIMARY KEY (learner_id, version),
+    FOREIGN KEY (learner_id, preview_id) REFERENCES goal_previews (learner_id, preview_id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_curriculum
+ON curricula (learner_id) WHERE active = 1;
+
+CREATE TABLE IF NOT EXISTS curriculum_operations (
+    learner_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    input_fingerprint TEXT NOT NULL,
+    worker_request_json TEXT NOT NULL,
+    lease_token TEXT NOT NULL,
+    lease_until REAL NOT NULL,
+    result_json TEXT,
+    PRIMARY KEY (learner_id, request_id)
+);
+"""
+
+
+class OrchestratorDatabase:
+    def __init__(self, path: Path):
+        self.path = path
+        with self.transaction(write=True) as connection:
+            for statement in SCHEMA.split(";"):
+                if statement.strip():
+                    connection.execute(statement)
+
+    @contextmanager
+    def transaction(self, *, write: bool = False) -> Iterator[sqlite3.Connection]:
+        connection = sqlite3.connect(self.path, timeout=5)
+        connection.row_factory = sqlite3.Row
+        try:
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield connection
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()

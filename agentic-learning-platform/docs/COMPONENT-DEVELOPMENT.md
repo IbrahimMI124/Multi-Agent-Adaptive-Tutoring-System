@@ -18,7 +18,8 @@ The component tests use synthetic inputs and deterministic substitutes. After de
 | Tutor | [Tutor interface and request types](../backend/app/agents/tutor/agent.py) | `test_tutor.py` |
 | Assessment | [Assessment interface and request types](../backend/app/agents/assessment/agent.py) | `test_assessment.py` |
 | Learner Context | [Context projections and updates](../backend/app/agents/learning_context/agent.py) | `test_learning_context.py` |
-| Orchestrator | [Teaching turn and repository boundary](../backend/app/orchestrator/orchestrator.py) | `test_orchestrator.py` |
+| Orchestrator, tutoring | [Teaching turn and repository boundary](../backend/app/orchestrator/orchestrator.py) | `test_orchestrator.py` |
+| Orchestrator, curriculum | [Goal preview, publication, and roadmap](../backend/app/orchestrator/workflows.py) | `test_curriculum_workflow.py` |
 | Teaching Library | [Library lookup boundary](../backend/app/services/knowledge_service.py) | `test_teaching_library.py` |
 | Learner API demo | [FastAPI routes](../backend/app/main.py) | `test_workbench_flow.py` |
 
