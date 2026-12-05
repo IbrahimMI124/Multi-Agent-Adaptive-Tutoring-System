@@ -2,6 +2,8 @@
 
 These are the authoritative logical payloads for MVP v1. The Orchestrator invokes workers and applies accepted results. The [workflow document](WORKFLOWS.md) defines the learner API and transitions. The [requirements](REQUIREMENTS.md#assessment-policy-v1) define the common assessment policy.
 
+Python worker envelopes and action payloads used by the offline harness are indexed in [component development](COMPONENT-DEVELOPMENT.md). The fixture shapes follow this document and the linked component specifications.
+
 ## Request and result envelope
 
 - Each worker request has an Orchestrator-issued request ID, action, and action-specific payload. Repeat the same ID and immutable inputs on a transport retry. A result echoes the request ID and the applicable curriculum version, course, turn, or attempt reference.

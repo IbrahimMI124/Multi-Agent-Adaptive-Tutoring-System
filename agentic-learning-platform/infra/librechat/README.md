@@ -42,3 +42,5 @@ The local volumes preserve the demo account, agents, and prototype state. Use `d
 ## Replacement points
 
 The team should replace the fixed curriculum, keyword answers, open demo access, and single-record SQLite state in `backend/app/main.py`. The demo deliberately leaves source retrieval, private rubrics, real worker contracts, account ownership, replanning, and comprehensive assessment policy for the application implementation. Its checks demonstrate the basic transition path, not conformance to every acceptance case.
+
+For implementation without Docker or a model account, see [component development](../../docs/COMPONENT-DEVELOPMENT.md).
