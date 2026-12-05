@@ -1,0 +1,24 @@
+version: 1.2.1
+cache: true
+endpoints:
+  custom:
+    - name: Codex
+      apiKey: ${CODEX_BRIDGE_KEY}
+      baseURL: http://bridge-proxy:8766/v1/
+      models:
+        default: ["gpt-6.2-sol"]
+        fetch: false
+      titleConvo: true
+      titleModel: current_model
+      modelDisplayLabel: Codex local test bridge
+modelSpecs:
+  list:
+    - name: codex-local
+      label: Codex (local)
+      softDefault: true
+      preset:
+        endpoint: Codex
+        model: gpt-6.2-sol
+actions:
+  allowedAddresses:
+    - "prototype:8000"

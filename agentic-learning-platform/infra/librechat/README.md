@@ -1,0 +1,44 @@
+# Primitive agent workbench
+
+This is a disposable setup for developing the project agents. The application design remains in `docs/ARCHITECTURE.md`, `docs/AGENT-CONTRACTS.md`, and `docs/REQUIREMENTS.md`. The placeholder backend in `backend/app/main.py` deliberately supplies fixed content and a simple keyword rubric; replace it with the team's implementation.
+
+## Start
+
+You need Linux with a systemd user session, Docker Compose v2, Python 3, uv, and the Codex CLI signed in to your own ChatGPT account. Each developer gets their own local demo account and database.
+
+From `agentic-learning-platform`:
+
+```bash
+bash infra/librechat/bootstrap.sh
+python infra/librechat/provision_agents.py
+```
+
+Open <http://localhost:3080>. The one local demo account is saved in `.local/workbench-login.json` (mode 0600). Its password and Docker data are outside version control. The prototype API is at <http://localhost:8000/docs>. The setup uses pinned LibreChat `v0.8.9` and a local bridge to the logged-in Codex CLI. The four editable agent definitions are in `agents.json`.
+
+The demo Orchestrator has one LibreChat Action exposing the full preview, publication, study, assessment, review, and verification path from the prototype API. The other agents have only their starter instructions. The `teach_turn` Action currently records a canned Tutor reply. Implementing the real Tutor context and result handoff starts behind that route. A local Agents API key for smoke tests is saved in `.local/workbench-agent-key.json`; keep that file private.
+
+The Codex bridge runs as a local user service and starts again when you sign in to Linux. LibreChat reaches it through a Unix socket proxy on its Docker network. It turns chat completion requests into isolated, read-only `codex exec` turns using this machine's ChatGPT login. It supports text and one tool call per turn, and is intentionally serial. The `gpt-6.2-sol` model is the one verified with this login; `gpt-6.2-luna` was rejected by Codex for this account. `CODEX_BRIDGE_KEY` is generated in the ignored `.local/librechat/.env` file. Keep this local single-user setup private.
+
+`OPENAI_API_KEY=user_provided` and `ANTHROPIC_API_KEY=user_provided` also expose ordinary provider choices to teammates with API keys. A Claude Pro subscription works with Claude Code, but it is not a LibreChat API credential; there is no Claude Pro login adapter here.
+
+## Check the documented workflow
+
+```bash
+PYTHONPATH=backend uv run --no-project --with fastapi --with uvicorn --with httpx --with pytest pytest -q tests/test_workbench_flow.py
+```
+
+The tests cover the first two-course integration slice: blocked prerequisite, familiarity skip without clearance, Tutor turn, completion failure, targeted review, scoped verification, unlock, targeted check without unlock, saved attempt resume, and request replay. Use `docker compose ps` in `.local/librechat` to inspect runtime health.
+
+## Stop
+
+```bash
+cd .local/librechat
+docker compose down
+systemctl --user disable --now adaptive-tutoring-codex-bridge.service
+```
+
+The local volumes preserve the demo account, agents, and prototype state. Use `docker compose down -v` only when intentionally resetting this disposable workbench.
+
+## Replacement points
+
+The team should replace the fixed curriculum, keyword answers, open demo access, and single-record SQLite state in `backend/app/main.py`. The demo deliberately leaves source retrieval, private rubrics, real worker contracts, account ownership, replanning, and comprehensive assessment policy for the application implementation. Its checks demonstrate the basic transition path, not conformance to every acceptance case.

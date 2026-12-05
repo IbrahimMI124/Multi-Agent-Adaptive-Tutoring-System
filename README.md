@@ -14,4 +14,6 @@ A course project that turns a free-form goal into a university-grounded curricul
 
 The implementation directory contains the project scaffold. The [integration acceptance cases](agentic-learning-platform/docs/REQUIREMENTS.md#integration-acceptance) define the first executable slice.
 
+The [primitive LibreChat workbench](agentic-learning-platform/infra/librechat/README.md) runs four replaceable demo agents and a deterministic two-course workflow stub for team development.
+
 The [documentation audit](DOCUMENTATION_REVIEW.md), [previous issue register](review.txt), and [raw design transcript](transcript_temp.txt) record the earlier design. The active specifications above govern implementation.

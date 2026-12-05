@@ -1,0 +1,41 @@
+services:
+  api:
+    image: ghcr.io/librechat-ai/librechat:v0.8.9
+    ports: !override
+      - "127.0.0.1:3080:3080"
+    volumes:
+      - ./librechat.yaml:/app/librechat.yaml:ro
+    depends_on: !override
+      - mongodb
+      - prototype
+      - bridge-proxy
+  admin-panel:
+    profiles: [admin]
+  meilisearch:
+    profiles: [search]
+  vectordb:
+    profiles: [retrieval]
+  rag_api:
+    profiles: [retrieval]
+  prototype:
+    image: adaptive-prototype:local
+    build:
+      context: ../..
+      dockerfile: infra/librechat/stub.Dockerfile
+    restart: unless-stopped
+    environment:
+      - DEMO_DB=/data/demo.db
+    volumes:
+      - demo-data:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+  bridge-proxy:
+    image: adaptive-prototype:local
+    command: ["uvicorn", "bridge_proxy:app", "--host", "0.0.0.0", "--port", "8766"]
+    restart: unless-stopped
+    depends_on:
+      - prototype
+    volumes:
+      - ../bridge-socket:/bridge
+volumes:
+  demo-data:

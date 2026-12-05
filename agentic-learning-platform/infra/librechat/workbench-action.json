@@ -1,0 +1,461 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Primitive tutoring workflow",
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "http://prototype:8000"
+    }
+  ],
+  "paths": {
+    "/goal-previews": {
+      "post": {
+        "operationId": "preview_goal",
+        "summary": "Preview Goal",
+        "responses": {
+          "200": {
+            "description": "Saved demo workflow result"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "title": "Request Id"
+                  },
+                  "goal": {
+                    "type": "string",
+                    "minLength": 3,
+                    "title": "Goal"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "request_id",
+                  "goal"
+                ],
+                "title": "GoalRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/curricula": {
+      "post": {
+        "operationId": "build_curriculum",
+        "summary": "Build Curriculum",
+        "responses": {
+          "200": {
+            "description": "Saved demo workflow result"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "title": "Request Id"
+                  },
+                  "preview_id": {
+                    "type": "string",
+                    "title": "Preview Id"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "request_id",
+                  "preview_id"
+                ],
+                "title": "CurriculumRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/curricula/{version}": {
+      "get": {
+        "operationId": "get_curriculum",
+        "summary": "Get Curriculum",
+        "responses": {
+          "200": {
+            "description": "Saved demo workflow result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          }
+        ]
+      }
+    },
+    "/curricula/{version}/courses/{course_id}/sessions": {
+      "post": {
+        "operationId": "open_course",
+        "summary": "Open Course",
+        "responses": {
+          "200": {
+            "description": "Saved demo workflow result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          },
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Course Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "title": "Request Id"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "request_id"
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}": {
+      "get": {
+        "operationId": "resume_session",
+        "summary": "Resume Session",
+        "responses": {
+          "200": {
+            "description": "Saved demo workflow result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ]
+      }
+    },
+    "/sessions/{session_id}/familiarity": {
+      "post": {
+        "operationId": "respond_to_familiarity",
+        "summary": "Familiarity",
+        "responses": {
+          "200": {
+            "description": "Saved demo workflow result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "title": "Request Id"
+                  },
+                  "skip_objective_ids": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "title": "Skip Objective Ids",
+                    "default": []
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "request_id"
+                ],
+                "title": "FamiliarityRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/turns": {
+      "post": {
+        "operationId": "teach_turn",
+        "summary": "Teach Turn",
+        "responses": {
+          "200": {
+            "description": "Saved demo workflow result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "title": "Request Id"
+                  },
+                  "message": {
+                    "type": "string",
+                    "title": "Message",
+                    "default": "start"
+                  },
+                  "ask_for_different_approach": {
+                    "type": "boolean",
+                    "title": "Ask For Different Approach",
+                    "default": false
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "request_id"
+                ],
+                "title": "TurnRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/finish-study": {
+      "post": {
+        "operationId": "finish_study",
+        "summary": "Finish Study",
+        "responses": {
+          "200": {
+            "description": "Saved demo workflow result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "title": "Request Id"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "request_id"
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/assessments": {
+      "post": {
+        "operationId": "start_assessment",
+        "summary": "Start Assessment",
+        "responses": {
+          "200": {
+            "description": "Saved demo workflow result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "title": "Request Id"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "title": "Purpose",
+                    "default": "course_completion"
+                  },
+                  "objective_ids": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "title": "Objective Ids",
+                    "default": []
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "request_id"
+                ],
+                "title": "AssessmentRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attempts/{attempt_id}": {
+      "get": {
+        "operationId": "get_attempt",
+        "summary": "Get Attempt",
+        "responses": {
+          "200": {
+            "description": "Saved demo workflow result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          }
+        ]
+      }
+    },
+    "/attempts/{attempt_id}/submission": {
+      "post": {
+        "operationId": "submit_assessment",
+        "summary": "Submit Assessment",
+        "responses": {
+          "200": {
+            "description": "Saved demo workflow result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "title": "Request Id"
+                  },
+                  "answers": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object",
+                    "title": "Answers"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "request_id",
+                  "answers"
+                ],
+                "title": "SubmissionRequest"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
