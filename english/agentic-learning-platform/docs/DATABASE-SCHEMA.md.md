@@ -1,0 +1,5 @@
+# What the database specification describes
+
+The Orchestrator owns writes to learner records. The full data design separates learner identity and sessions, previews and versions, syllabus identities, progress, study sessions and transcripts, profiles and evidence, private assessments, completion series, operations, corrections, and issue reports. Key each record within its appropriate learner and version scope. Use uniqueness to apply accepted effects once. Keep private assessment fields out of learner views. Teaching Library material has its own shared store.
+
+The implemented portion creates previews, curriculum versions, and Planner operations. It stores a validated proposal as JSON per version. A publication references a preview owned by the same learner and SQLite enforces one active version per learner. A request reservation records the action, fingerprint, frozen inputs, expiration, and claim token. The accepted output or terminal issue is stored for replay. Reserving a call and accepting its result happen in distinct transactions. A replacement claim's token prevents late results from writing over it.
