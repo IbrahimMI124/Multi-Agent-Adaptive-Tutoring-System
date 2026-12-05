@@ -60,11 +60,50 @@ def test_two_course_completion_with_review_and_verification(client):
     post(client, f"/sessions/{sid}/finish-study")
     verification = post(client, f"/sessions/{sid}/assessments", purpose="post_remediation_verification")
     assert verification["scope"] == ["abstraction"]
-    verified = post(client, f"/attempts/{verification['attempt_id']}/submission", answers={verification["items"][0]["item_id"]: "The interface hides implementation details"})
+    initial_prompt = next(item["prompt"] for item in attempt["items"] if item["objective_id"] == "abstraction")
+    assert verification["items"][0]["prompt"] != initial_prompt
+    assert client.get(f"/attempts/{verification['attempt_id']}").json()["items"] == verification["items"]
+    verified = post(client, f"/attempts/{verification['attempt_id']}/submission", answers={
+        verification["items"][0]["item_id"]: "Callers rely on the operations and their behavior. The storage type is an implementation detail.",
+    })
     assert verified["course_complete"] is True
     assert client.get("/curricula/1").json()["courses"][1]["available"] is True
     second = post(client, "/curricula/1/courses/architecture_choices/sessions")
     assert second["course_id"] == "architecture_choices"
+
+
+def test_assessment_uses_fresh_tasks_across_purposes_until_exhausted(client):
+    prepare(client)
+    session = post(client, "/curricula/1/courses/interface_contracts/sessions")
+    session_path = f"/sessions/{session['session_id']}"
+    assessment_path = f"{session_path}/assessments"
+    prompts = set()
+
+    for payload in (
+        {"purpose": "targeted_check", "objective_ids": ["abstraction"]},
+        {"purpose": "course_completion"},
+        {"purpose": "post_remediation_verification"},
+    ):
+        post(client, f"{session_path}/finish-study")
+        request = {"request_id": f"start-{payload['purpose']}", **payload}
+        attempt = post(client, assessment_path, **request)
+        item = next(item for item in attempt["items"] if item["objective_id"] == "abstraction")
+        assert item["prompt"] not in prompts
+        prompts.add(item["prompt"])
+        assert post(client, assessment_path, **request) == attempt
+        answers = {
+            item["item_id"]: "precondition and postcondition" if item["objective_id"] == "spec_parts" else ""
+            for item in attempt["items"]
+        }
+        post(client, f"/attempts/{attempt['attempt_id']}/submission", answers=answers)
+
+    post(client, f"{session_path}/finish-study")
+    exhausted = client.post(assessment_path, json={
+        "request_id": "no-fresh-task", "purpose": "post_remediation_verification",
+    })
+    assert exhausted.status_code == 409
+    assert "No unused assessment task" in exhausted.json()["detail"]
+    assert client.get("/curricula/1").json()["courses"][1]["available"] is False
 
 
 def test_targeted_check_cannot_clear_prerequisite(client):

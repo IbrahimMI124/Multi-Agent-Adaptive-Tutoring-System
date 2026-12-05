@@ -29,6 +29,8 @@ PYTHONPATH=backend uv run --no-project --with fastapi --with uvicorn --with http
 
 The tests cover the first two-course integration slice: blocked prerequisite, familiarity skip without clearance, Tutor turn, completion failure, targeted review, scoped verification, unlock, targeted check without unlock, saved attempt resume, and request replay. Use `docker compose ps` in `.local/librechat` to inspect runtime health.
 
+New assessments draw from a small set of tasks per objective and skip prompts already presented for that objective. When the set runs out, the workbench reports that a fresh task is needed.
+
 ## Stop
 
 ```bash

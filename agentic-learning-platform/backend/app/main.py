@@ -23,8 +23,28 @@ COURSES = [
         "title": "Interface Contracts",
         "prerequisites": [],
         "objectives": [
-            {"id": "spec_parts", "statement": "Identify a specification's preconditions and postconditions", "answer_terms": ["precondition", "postcondition"]},
-            {"id": "abstraction", "statement": "Explain why an interface hides implementation details", "answer_terms": ["implementation", "detail"]},
+            {
+                "id": "spec_parts",
+                "statement": "Identify a specification's preconditions and postconditions",
+                "answer_terms": ["precondition", "postcondition"],
+                "alternate_assessment_prompts": (
+                    "A library checkout requires an active card and marks the book as checked out on success. "
+                    "Classify each condition using interface contract terminology and explain the distinction.",
+                    "Canceling a reservation requires a confirmed booking and guarantees an open seat afterward. "
+                    "Which condition must the caller satisfy, which must the operation guarantee, and what is each called?",
+                ),
+            },
+            {
+                "id": "abstraction",
+                "statement": "Explain why an interface hides implementation details",
+                "answer_terms": ["implementation", "detail"],
+                "alternate_assessment_prompts": (
+                    "A playlist library switches from an array to a linked list while preserving the behavior of "
+                    "its public add and list operations. Explain why callers can keep using the same interface.",
+                    "An image resizing API makes callers pass the offset of a buffer in its private memory layout. "
+                    "Explain what the interface could accept instead and why that would help callers.",
+                ),
+            },
         ],
         "source": "https://ocw.mit.edu/ans7870/6/6.005/s16/classes/07-designing-specs/",
     },
@@ -33,7 +53,17 @@ COURSES = [
         "title": "Architecture Choices",
         "prerequisites": ["interface_contracts"],
         "objectives": [
-            {"id": "tradeoffs", "statement": "Compare architecture alternatives using trade-offs", "answer_terms": ["trade", "off"]},
+            {
+                "id": "tradeoffs",
+                "statement": "Compare architecture alternatives using trade-offs",
+                "answer_terms": ["trade", "off"],
+                "alternate_assessment_prompts": (
+                    "An enrollment service can queue requests or handle them synchronously. Explain a trade-off "
+                    "in response time or recovery and recommend an option for peak enrollment.",
+                    "An inventory team can deploy its system as one service or split it into independently deployable "
+                    "services. Explain a trade-off and recommend an option for a team of three.",
+                ),
+            },
         ],
         "source": "https://mse.s3d.cmu.edu/0_documents/syllabi/sp2024/17633-sp2024-software-architecures-mseprof.pdf",
     },
@@ -98,6 +128,39 @@ def _roadmap(state: dict) -> dict:
          "complete": c["id"] in state["completed"],
          "objectives": [{"id": o["id"], "statement": o["statement"]} for o in c["objectives"]], "source": c["source"]}
         for c in COURSES]}
+
+
+def _normalize_prompt(prompt: str) -> str:
+    return " ".join(prompt.casefold().split())
+
+
+def _assessment_items(state: dict, course: dict, scope: set[str]) -> list[dict]:
+    seen = {
+        (item["objective_id"], _normalize_prompt(item["prompt"]))
+        for attempt in state["attempts"].values()
+        if attempt["course_id"] == course["id"]
+        for item in attempt["items"]
+    }
+    items = []
+    for objective in course["objectives"]:
+        objective_id = objective["id"]
+        if objective_id not in scope:
+            continue
+        prompts = (
+            f'{objective["statement"]}. Give a short explanation.',
+            *objective["alternate_assessment_prompts"],
+        )
+        prompt = next(
+            (candidate for candidate in prompts if (objective_id, _normalize_prompt(candidate)) not in seen),
+            None,
+        )
+        if prompt is None:
+            raise HTTPException(
+                409,
+                f"No unused assessment task is available for objective {objective_id}. Ask a maintainer to add a fresh task.",
+            )
+        items.append({"item_id": str(uuid4()), "objective_id": objective_id, "prompt": prompt})
+    return items
 
 
 class Request(BaseModel):
@@ -257,7 +320,7 @@ def start_assessment(session_id: str, body: AssessmentRequest):
         if any(a["state"] == "open" for a in state["attempts"].values()):
             raise HTTPException(409, "An assessment is already open")
         attempt_id = str(uuid4())
-        items = [{"item_id": str(uuid4()), "objective_id": o["id"], "prompt": o["statement"] + ". Give a short explanation."} for o in course["objectives"] if o["id"] in scope]
+        items = _assessment_items(state, course, scope)
         attempt = {"attempt_id": attempt_id, "course_id": course["id"], "purpose": body.purpose, "state": "open", "items": items, "scope": sorted(scope), "policy_version": "demo-v1", "result": None}
         state["attempts"][attempt_id] = attempt
         if body.purpose != "targeted_check":
