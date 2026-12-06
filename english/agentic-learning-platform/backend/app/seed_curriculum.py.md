@@ -1,0 +1,3 @@
+# What is in the shared course seed
+
+The fixed software architecture plan contains Interface Contracts and Architecture Choices. Interface Contracts covers explaining preconditions and postconditions and what callers can rely on. Architecture Choices covers explaining trade-offs and justifying an architecture choice. The fixture includes a milestone, course outcomes, ordered objectives, depth, demonstration requirements, and traceable MIT and Carnegie Mellon references. The prerequisite edge connects Interface Contracts to Architecture Choices through the specification objective and marks that rationale as a fixture inference. The unversioned proposal and version 1 fixture are available to both the demo and tests.

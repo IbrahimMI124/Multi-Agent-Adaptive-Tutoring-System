@@ -5,3 +5,5 @@ Start from the shared integration branch. Use the project specifications and wor
 Each component has its own entry point and tests. The Orchestrator has separate entries for scoped teaching, goal preview and publication, and study. Run the study tests to exercise course entry and resume against SQLite with fixture workers. This test covers the path where the learner chooses to start as planned. Replace a fixture with a real component in that component's tests, while keeping fixtures available for others. Run the full suite before merging. Coordinate schema changes with their specs, fixtures, and any affected LibreChat Action definition.
 
 The isolated harness and the old LibreChat demo can run separately. The new backend workflow is checked with deterministic workers and temporary storage. Later work connects these pieces to the authenticated learner API.
+
+Run the learner API test file to exercise the new authenticated routes, ownership, and browser and Action session transports. The older in-process HTTP smoke test still exercises the disposable original API.

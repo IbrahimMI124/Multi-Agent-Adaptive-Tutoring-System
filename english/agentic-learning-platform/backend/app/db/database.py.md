@@ -12,3 +12,5 @@ Opening the repository for a SQLite file creates the following structures if the
 Each transaction opens its own connection to the same file. Foreign keys are checked on each connection, and SQLite waits up to five seconds for a busy database. A write transaction claims its write lock before inspecting state. A read transaction simply begins a consistent read. On success, the transaction commits. If an exception escapes, it rolls back. The connection closes in either case.
 
 The database layer supplies storage rules. The repository decides when to accept a result and what to write.
+
+The authenticated slice adds a learner session table. The token digest identifies the session, which stores its learner and expiry. Authentication owns issuing and revoking these rows.
