@@ -1,0 +1,102 @@
+"""Provision two private LibreChat agents bound to separate seeded learners."""
+
+import http.cookiejar
+import json
+import os
+import secrets
+import urllib.request
+from http.cookies import SimpleCookie
+
+from provision_agents import LOGIN_FILE, ROOT, action_functions, call
+
+LEARNER_API = "http://127.0.0.1:8001"
+AGENT_NAME = "Learning Orchestrator (authenticated study)"
+ACCOUNTS = ROOT / ".local" / "learner-accounts.json"
+SECOND_LOGIN = ROOT / ".local" / "study-learner-b-login.json"
+AGENTS = ROOT / ".local" / "study-agents.json"
+ACTION = ROOT / "infra" / "librechat" / "learner-action.json"
+INSTRUCTIONS = (
+    "Use the authenticated study Actions for learning state. Do not ask for credentials or invent IDs. "
+    "Use fresh request IDs for new mutations and the same ID only on retry. "
+    "For course entry use start_as_planned=true. For a new teaching turn use kind=start. "
+    "Only submit an exercise answer if the learner gave one, using the exact pending exercise ID. "
+    "On resume show the real pending exercise from the tool. If a tool denies access, say the resource "
+    "is unavailable and stop that operation. Assessment and familiarity are outside this agent's workflow."
+)
+
+
+def write_private(path, value):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as output:
+        json.dump(value, output, indent=2)
+        output.write("\n")
+
+
+def opener():
+    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+
+def second_account():
+    if SECOND_LOGIN.exists():
+        return json.loads(SECOND_LOGIN.read_text())
+    credentials = dict(
+        email="study-b@localhost.local", username="study_learner_b", name="Study Learner B",
+        password=secrets.token_urlsafe(24),
+    )
+    call(opener(), "POST", "/api/auth/register", {**credentials, "confirm_password": credentials["password"]})
+    write_private(SECOND_LOGIN, credentials)
+    return credentials
+
+
+def learner_token(username, password):
+    request = urllib.request.Request(
+        LEARNER_API + "/auth/session",
+        data=json.dumps({"username": username, "password": password}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=15) as response:
+        cookie = SimpleCookie(response.headers["Set-Cookie"])
+        return cookie["tutoring_session"].value
+
+
+def provision_account(username, credentials, password):
+    client = opener()
+    login = {k: credentials[k] for k in ("email", "password")}
+    token = call(client, "POST", "/api/auth/login", login)["token"]
+    agents = call(client, "GET", "/api/agents", token=token)["data"]
+    account = call(client, "GET", "/api/user", token=token)
+    agent = next((a for a in agents if a["name"] == AGENT_NAME and a.get("author") == account["id"]), None)
+    desired = dict(
+        name=AGENT_NAME, description="Private study workbench for the assigned seeded learner.",
+        instructions=INSTRUCTIONS, provider="Codex", model="gpt-6.2-sol",
+    )
+    if agent is None:
+        agent = call(client, "POST", "/api/agents", {**desired, "tools": []}, token=token)
+    else:
+        call(client, "PATCH", f"/api/agents/{agent['id']}", desired, token=token)
+    actions = call(client, "GET", "/api/agents/actions", token=token)
+    existing = next((a for a in actions if a.get("agent_id") == agent["id"]), None)
+    spec = json.loads(ACTION.read_text())
+    payload = {"functions": action_functions(spec), "metadata": {
+        "domain": spec["servers"][0]["url"], "raw_spec": json.dumps(spec),
+        "auth": {"type": "service_http", "authorization_type": "bearer"},
+        "api_key": learner_token(username, password),
+    }}
+    if existing is not None:
+        payload["action_id"] = existing["action_id"]
+    call(client, "POST", f"/api/agents/actions/{agent['id']}", payload, token=token)
+    return {"agent_id": agent["id"]}
+
+
+def main():
+    accounts = json.loads(ACCOUNTS.read_text())
+    local_accounts = {"learner_a": json.loads(LOGIN_FILE.read_text()), "learner_b": second_account()}
+    saved = {}
+    for username, credentials in local_accounts.items():
+        saved[username] = provision_account(username, credentials, accounts[username])
+        write_private(AGENTS, saved)
+        print(f"Configured private authenticated study agent for {username}")
+
+
+if __name__ == "__main__":
+    main()

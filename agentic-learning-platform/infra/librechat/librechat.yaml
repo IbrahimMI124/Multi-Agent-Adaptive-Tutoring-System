@@ -22,3 +22,4 @@ modelSpecs:
 actions:
   allowedAddresses:
     - "prototype:8000"
+    - "learner-api:8001"

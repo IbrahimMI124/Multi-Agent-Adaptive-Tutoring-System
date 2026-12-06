@@ -21,6 +21,34 @@ The Codex bridge runs as a local user service and starts again when you sign in 
 
 `OPENAI_API_KEY=user_provided` and `ANTHROPIC_API_KEY=user_provided` also expose ordinary provider choices to teammates with API keys. A Claude Pro subscription works with Claude Code, but it is not a LibreChat API credential; there is no Claude Pro login adapter here.
 
+## Authenticated study
+
+A separate learner API runs at <http://127.0.0.1:8001/docs>. After bootstrap
+and the original demo provisioning, create the two private study agents:
+
+```bash
+python infra/librechat/provision_study.py
+```
+
+Learner A uses the LibreChat sign-in in `.local/workbench-login.json`. Learner B
+uses the separate sign-in in `.local/study-learner-b-login.json`. In either
+account, open **Learning Orchestrator (authenticated study)**. Provisioning binds
+each private agent's Action to a separate seeded learner session. Rerun the
+script after eight hours to refresh the Action credentials. Keep these agents
+private. The two seed passwords, sign-in files, and runtime data stay local.
+
+To check the flow, ask the agent to preview a software architecture goal, publish
+the route, open Interface Contracts with **start as planned**, and start tutoring.
+Ask it to resume the session and compare the exercise ID and prompt. If a route
+was already published, start with **Read curriculum version 1**. The original
+demo's data and agent are separate from this authenticated workflow.
+
+You can also sign in directly via `POST /auth/session` with the matching
+username and password from `.local/learner-accounts.json`. The API uses a
+revocable, expiring cookie. The API also accepts the session token in a bearer header for server clients
+such as the LibreChat Action runner. The local binding
+uses per-agent credentials so it needs no shared identity service.
+
 ## Check the documented workflow
 
 ```bash

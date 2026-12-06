@@ -35,6 +35,21 @@ def call(opener, method, path, data=None, token=None):
         raise SystemExit(f"{method} {path}: HTTP {error.code}: {error.read().decode()[:400]}") from error
 
 
+def action_functions(spec):
+    functions = []
+    for path, methods in spec["paths"].items():
+        for operation in methods.values():
+            body_schema = operation.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema", {})
+            params = operation.get("parameters", [])
+            schema = {
+                "type": "object",
+                "properties": {**{p["name"]: p["schema"] for p in params}, **body_schema.get("properties", {})},
+                "required": list(dict.fromkeys([p["name"] for p in params if p.get("required")] + body_schema.get("required", []))),
+            }
+            functions.append({"type": "function", "function": {"name": operation["operationId"], "description": operation["summary"], "parameters": schema}})
+    return functions
+
+
 def main():
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     if LOGIN_FILE.exists():
@@ -69,17 +84,7 @@ def main():
     orchestrator = existing_by_name["Learning Orchestrator (demo)"]
     actions = call(opener, "GET", "/api/agents/actions", token=token)
     spec = json.loads(ACTION_FILE.read_text())
-    functions = []
-    for path, methods in spec["paths"].items():
-        for operation in methods.values():
-            body_schema = operation.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema", {})
-            params = operation.get("parameters", [])
-            schema = {
-                "type": "object",
-                "properties": {**{p["name"]: p["schema"] for p in params}, **body_schema.get("properties", {})},
-                "required": list(dict.fromkeys([p["name"] for p in params if p.get("required")] + body_schema.get("required", []))),
-            }
-            functions.append({"type": "function", "function": {"name": operation["operationId"], "description": operation["summary"], "parameters": schema}})
+    functions = action_functions(spec)
     existing_action = next((a for a in actions if a.get("agent_id") == orchestrator["id"]), None)
     old_spec = existing_action.get("metadata", {}).get("raw_spec") if existing_action else None
     if not existing_action or old_spec != json.dumps(spec):

@@ -1,0 +1,259 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Authenticated learner study",
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "http://learner-api:8001"
+    }
+  ],
+  "paths": {
+    "/goal-previews": {
+      "post": {
+        "operationId": "preview_goal",
+        "summary": "Preview the learner's goal",
+        "description": "Save a goal preview for the signed-in learner.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Reuse on retry only."
+                  },
+                  "goal": {
+                    "type": "string",
+                    "description": "Learning goal."
+                  },
+                  "clarifications": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "description": "Clarification from the learner."
+                    }
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "goal"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/curricula": {
+      "post": {
+        "operationId": "build_curriculum",
+        "summary": "Publish the first curriculum",
+        "description": "Use a saved preview ID to publish the first route. This fails if a plan is active.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Reuse on retry only."
+                  },
+                  "preview_id": {
+                    "type": "string",
+                    "description": "Preview ID returned by preview_goal."
+                  },
+                  "selected_direction": {
+                    "type": "string",
+                    "description": "Optional direction from the preview."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "preview_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/curricula/{version}": {
+      "get": {
+        "operationId": "get_curriculum",
+        "summary": "Read the saved roadmap",
+        "description": "Show course syllabi and prerequisite blockers.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/curricula/{version}/courses/{course_id}/sessions": {
+      "post": {
+        "operationId": "open_course",
+        "summary": "Open a course and start as planned",
+        "description": "Return the current session or start a new one. Pass start_as_planned as true.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Course ID in the saved roadmap."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Reuse on retry only."
+                  },
+                  "start_as_planned": {
+                    "type": "boolean",
+                    "description": "Always true for this slice."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "start_as_planned"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}": {
+      "get": {
+        "operationId": "resume_session",
+        "summary": "Resume a saved study session",
+        "description": "Return the current assignment, transcript and exact saved exercise.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Saved session ID."
+            }
+          }
+        ]
+      }
+    },
+    "/sessions/{session_id}/turns": {
+      "post": {
+        "operationId": "teach_turn",
+        "summary": "Teach the next turn",
+        "description": "Use start to begin, message for a question, and exercise_answer for a response to a pending exercise.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Saved session ID."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Reuse on retry only."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "start",
+                      "message",
+                      "exercise_answer"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "Omit for a start; otherwise include the learner's message or answer."
+                  },
+                  "exercise_id": {
+                    "type": "string",
+                    "description": "Required only for exercise_answer. Use the exact pending ID."
+                  },
+                  "different_approach": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "kind"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

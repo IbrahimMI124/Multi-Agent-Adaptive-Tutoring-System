@@ -6,6 +6,12 @@ from contextlib import contextmanager
 from pathlib import Path
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS learner_sessions (
+    token_digest TEXT PRIMARY KEY NOT NULL,
+    learner_id TEXT NOT NULL,
+    expires_at REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS goal_previews (
     learner_id TEXT NOT NULL,
     preview_id TEXT NOT NULL,

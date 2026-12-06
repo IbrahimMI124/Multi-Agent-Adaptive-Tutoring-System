@@ -45,3 +45,14 @@ The demo uses seeded accounts. POST /auth/session signs in and creates an expiri
 Keep one attempt in preparing, open, or grading per learner and curriculum version. Use short database transactions to reserve an operation, save inputs, and commit accepted results. Call the worker between transactions. Same request ID plus same inputs returns the stored result or current pending state. Reusing it with different inputs yields a conflict. A simultaneous or late worker result can write only to its reserved version, session, or attempt after acceptance checks. Grade history can finish on its original version after a replan. The active route uses its own completion evidence.
 
 Use bounded inline worker calls for v1. Give each in-flight reservation a deadline. A pending response allows a client to poll attempt status and explicitly retry after a retryable error or an expired reservation, including one left by a restart. Reserve again under the same operation and attempt IDs with their frozen inputs. Accept one applicable result for that operation.
+
+## Implemented authenticated slice
+
+The separate learner API runs the routes for goal preview, publication,
+roadmap, course entry, teaching, and resume. The only entry choice currently
+served is explicit `start_as_planned: true`. It resolves identity from a
+server-issued session, never from worker inputs or a learner ID in a request
+body. The local LibreChat integration uses the same session credential as a
+server-side Action bearer for each private agent. See the
+[workbench guide](../infra/librechat/README.md#authenticated-study). The
+other workflow operations in the table remain work for later slices.

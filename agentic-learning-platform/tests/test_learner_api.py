@@ -1,0 +1,96 @@
+"""Exercise account isolation and the public entry, teach, and resume API."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api.learner_app import create_learner_app
+from app.api.users import COOKIE
+from app.db.database import OrchestratorDatabase
+from app.agents.planner.workbench import WorkbenchPlanner
+from app.agents.tutor.workbench import WorkbenchTutor
+
+ACCOUNTS = {"learner_a": "fixture-secret-a", "learner_b": "fixture-secret-b"}
+
+
+@pytest.fixture
+def api(tmp_path):
+    db = OrchestratorDatabase(tmp_path / "owned.sqlite3")
+    return create_learner_app(db, ACCOUNTS, WorkbenchPlanner(), WorkbenchTutor()), db
+
+
+def sign_in(client, username):
+    response = client.post("/auth/session", json={"username": username, "password": ACCOUNTS[username]})
+    assert response.status_code == 204
+    assert "HttpOnly" in response.headers["set-cookie"] and "SameSite=strict" in response.headers["set-cookie"]
+
+
+def test_two_signed_in_learners_do_not_share_curricula_or_sessions(api):
+    app, _ = api
+    with TestClient(app) as a, TestClient(app) as b:
+        sign_in(a, "learner_a")
+        sign_in(b, "learner_b")
+        preview = a.post("/goal-previews", json={"request_id": "preview", "goal": "Software architecture"}).json()
+        selection = {"request_id": "build", "preview_id": preview["preview_id"]}
+        assert b.post("/curricula", json=selection).status_code == 404
+        route = a.post("/curricula", json=selection)
+        assert route.status_code == 200, route.text
+        assert route.json()["curriculum"]["version"] == 1
+        assert b.get("/curricula/1").status_code == 404
+
+        entry = "/curricula/1/courses/interface_contracts/sessions"
+        entry_input = {"request_id": "enter", "start_as_planned": True}
+        assert b.post(entry, json=entry_input).status_code == 404
+        locked = a.post("/curricula/1/courses/architecture_choices/sessions", json=entry_input)
+        assert locked.status_code == 409
+        assert locked.json()["issue"]["affected_refs"] == ["interface_contracts"]
+        opened = a.post(entry, json=entry_input).json()
+        sid = opened["session_id"]
+        start = {"request_id": "first", "kind": "start"}
+        turn = a.post(f"/sessions/{sid}/turns", json=start)
+        assert turn.status_code == 200, turn.text
+        exercise = turn.json()["pending_exercise"]
+        resumed = a.get(f"/sessions/{sid}")
+        assert resumed.headers["Cache-Control"] == "no-store"
+        assert exercise["id"] == resumed.json()["pending_exercise"]["id"]
+        assert resumed.json()["assignment_revision"] == opened["assignment_revision"]
+        assert resumed.json()["next_action"] == "answer_exercise"
+        assert resumed.json() == a.post(entry, json={**entry_input, "request_id": "reopen"}).json()
+        assert "context" not in resumed.json() and "observations" not in turn.json()
+
+        assert b.get(f"/sessions/{sid}").status_code == 404
+        assert b.post(f"/sessions/{sid}/turns", json=start).status_code == 404
+        forged = b.post(f"/sessions/{sid}/turns", json={**start, "learner_id": "learner_a"})
+        assert forged.status_code == 422
+        assert a.get(f"/sessions/{sid}").json() == resumed.json()
+
+        other_preview = b.post("/goal-previews", json={"request_id": "preview", "goal": "Another goal"}).json()
+        assert b.post("/curricula", json={**selection, "preview_id": other_preview["preview_id"]}).status_code == 200
+        assert b.get("/curricula/1").json()["curriculum"]["proposal"]["goal"] == "Another goal"
+        assert b.post(entry, json=entry_input).json()["session_id"] != sid
+
+
+def test_unauthenticated_and_cross_origin_mutations_are_rejected_and_logout_revokes(api):
+    app, _ = api
+    with TestClient(app) as browser, TestClient(app) as action:
+        payload = {"request_id": "one", "goal": "My goal"}
+        assert browser.post("/goal-previews", json=payload).status_code == 401
+        assert browser.post("/auth/session", json={"username": "learner_a", "password": "wrong"}).status_code == 401
+        sign_in(browser, "learner_a")
+        token = browser.cookies.get(COOKIE)
+        binding = {"Authorization": f"Bearer {token}"}
+        rejected = browser.post("/goal-previews", json=payload, headers={"Origin": "https://foreign.test"})
+        assert rejected.status_code == 403
+        assert action.post("/goal-previews", json=payload, headers=binding).status_code == 200
+        assert browser.delete("/auth/session").status_code == 204
+        assert action.post("/goal-previews", json=payload, headers=binding).status_code == 401
+
+
+def test_expired_session_and_unimplemented_familiarity_path(api):
+    app, db = api
+    with TestClient(app) as learner:
+        sign_in(learner, "learner_a")
+        entry = "/curricula/1/courses/interface_contracts/sessions"
+        assert learner.post(entry, json={"request_id": "enter", "start_as_planned": False}).status_code == 422
+        with db.transaction(write=True) as sql:
+            sql.execute("UPDATE learner_sessions SET expires_at = 0")
+        assert learner.get("/curricula/1").status_code == 401

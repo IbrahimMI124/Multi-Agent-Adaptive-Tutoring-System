@@ -16,9 +16,8 @@ be accepted and when the request can be retried.
 
 A new roadmap exposes every syllabus and lists the blockers for each course.
 The current slice treats prerequisites as outstanding until the assessment
-workflow can record completions. Progress changes, replan, and authenticated
-FastAPI wiring remain separate implementation steps. The LibreChat demo routes
-still run their existing workbench workflow.
+workflow can record completions. Progress changes and replan remain separate implementation steps. The original
+LibreChat demo routes still run their existing workbench workflow.
 
 Run `PYTHONPATH=backend python -m pytest -q tests/test_curriculum_workflow.py`
 from the implementation directory with the development requirements installed.
@@ -40,3 +39,13 @@ update. The caller supplies an already resolved learner ID.
 
 The offline entry, resume, and persistence tests are in
 `tests/test_course_study.py`.
+
+## Authenticated curriculum and study API
+
+The [learner app](../api/learner_app.py) serves preview, publication, roadmap,
+start-as-planned entry, teaching, and resume. It obtains learner identity from a
+server-side session and projects only the learner-facing study data. The seeded
+[workbench](../workbench.py) supplies deterministic Planner and Tutor adapters.
+The [LibreChat setup guide](../../../infra/librechat/README.md) describes how to
+provision each learner's private agent and test the actual Action calls. The API
+does not offer familiarity, assessment, progression updates, or replan.

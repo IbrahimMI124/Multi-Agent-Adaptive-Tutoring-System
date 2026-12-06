@@ -43,3 +43,8 @@ ID across these actions or curriculum mutations conflicts. A Tutor reservation
 freezes both the starting session and the worker request. A Tutor commit checks
 that the plan remains active and the starting session still matches. It writes
 the updated session and accepted result together.
+
+The authenticated HTTP slice stores a hash of each opaque learner session token,
+its learner ID, and its expiration. Logout deletes the session row. The local
+seed file supplies account credentials to the runtime; raw session tokens and
+learner passwords are not written to the SQLite database.

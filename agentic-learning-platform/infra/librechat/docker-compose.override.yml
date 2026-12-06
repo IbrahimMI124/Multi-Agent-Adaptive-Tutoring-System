@@ -8,6 +8,7 @@ services:
     depends_on: !override
       - mongodb
       - prototype
+      - learner-api
       - bridge-proxy
   admin-panel:
     profiles: [admin]
@@ -29,6 +30,20 @@ services:
       - demo-data:/data
     ports:
       - "127.0.0.1:8000:8000"
+  learner-api:
+    image: adaptive-prototype:local
+    command: ["uvicorn", "app.workbench:create_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]
+    restart: unless-stopped
+    depends_on:
+      - prototype
+    environment:
+      - LEARNER_DB=/data/learner.db
+      - LEARNER_ACCOUNTS=/run/learner-accounts.json
+    volumes:
+      - learner-data:/data
+      - ../learner-accounts.json:/run/learner-accounts.json:ro
+    ports:
+      - "127.0.0.1:8001:8001"
   bridge-proxy:
     image: adaptive-prototype:local
     command: ["uvicorn", "bridge_proxy:app", "--host", "0.0.0.0", "--port", "8766"]
@@ -39,3 +54,4 @@ services:
       - ../bridge-socket:/bridge
 volumes:
   demo-data:
+  learner-data:

@@ -6,6 +6,18 @@ workbench="$project_root/.local/librechat"
 release="v0.8.9"
 
 mkdir -p "$project_root/.local"
+LEARNER_ACCOUNTS_FILE="$project_root/.local/learner-accounts.json" python - <<'PYCODE'
+import json
+import os
+from pathlib import Path
+from secrets import token_urlsafe
+
+file = Path(os.environ["LEARNER_ACCOUNTS_FILE"])
+if not file.exists():
+    fd = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as output:
+        json.dump({name: token_urlsafe(24) for name in ("learner_a", "learner_b")}, output)
+PYCODE
 if [[ ! -d "$workbench/.git" ]]; then
   git clone --branch "$release" --depth 1 https://github.com/LibreChat-AI/LibreChat.git "$workbench"
 fi
@@ -91,4 +103,9 @@ systemctl --user restart "$unit_name"
 cd "$workbench"
 docker compose config --quiet
 docker compose up -d --build
-printf 'LibreChat: http://localhost:3080\nPrototype API: http://localhost:8000/docs\n'
+docker compose restart api
+curl --fail --silent --show-error --retry 18 --retry-delay 1 --retry-all-errors \
+  http://127.0.0.1:3080/api/config >/dev/null
+curl --fail --silent --show-error --retry 6 --retry-delay 1 --retry-all-errors \
+  http://127.0.0.1:8001/health >/dev/null
+printf 'LibreChat: http://localhost:3080\nPrototype API: http://localhost:8000/docs\nAuthenticated learner API: http://localhost:8001/docs\n'
