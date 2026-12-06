@@ -16,7 +16,7 @@ Ask the Planner for a proposal based on that exact goal and direction. Require t
 
 ## Read a roadmap
 
-Read the requested version from the learner's own records. Return the entire plan and an entry for each course, including its syllabus. Gather the distinct immediate prerequisites for each course in the order they appear in the plan. At this stage all prerequisites are outstanding. Courses with no prerequisites are available and the others show their blockers. The roadmap's next action is to open an available course.
+Read the requested version from the learner's own records. Return the entire plan and an entry for each course, including its syllabus. Use the same prerequisite calculation as course entry. Gather the distinct immediate prerequisites for each course in the order they appear in the plan. At this stage all prerequisites are outstanding. Courses with no prerequisites are available and the others show their blockers. The roadmap's next action is to open an available course.
 
 ## Shared worker result checks
 

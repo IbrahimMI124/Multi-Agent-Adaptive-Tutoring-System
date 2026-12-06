@@ -4,6 +4,6 @@ Start with the project-level Orchestrator specification and the learner workflow
 
 The new curriculum slice is a separate entry point. Supply an authenticated learner identity, a repository, and a Planner. The workflow previews goals, publishes the first route, and reads a saved version. The repository runs a short reservation transaction, the Planner runs outside it, and a final short transaction accepts the result. Set a timeout in the Planner adapter. The reservation deadline prevents expired work from changing records and controls when a retry is possible.
 
-The initial roadmap shows all syllabi and lists outstanding prerequisites. The next implementation steps are course entry, progress changes, replan, and authenticated HTTP wiring. The old workbench routes still serve the LibreChat demo.
+The initial roadmap shows all syllabi and lists outstanding prerequisites. Course entry now supports starting as planned. A SQLite study repository creates one session per learner, version, and course, and can restore it with the assignment, selected strategy, transcript, and pending exercise. A new open request or a resume reads current state. An exact replay returns the original response. The same repository saves the accepted Tutor turn and rejects results that would overwrite a newer session. Optional familiarity, progress changes, replan, and authenticated HTTP wiring remain. The old workbench routes still serve the LibreChat demo.
 
 With the development requirements installed, run the curriculum workflow test file from the Python project directory.

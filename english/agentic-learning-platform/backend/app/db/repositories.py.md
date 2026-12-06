@@ -1,6 +1,6 @@
 # How the repository reserves and accepts work
 
-The repository handles previews, curriculum versions, and Planner work records. An operation claim contains the owner, request ID, frozen worker request, current token, and any already saved terminal result. Rejections carry a structured issue with a short reason and, where applicable, a flag saying the caller can retry.
+The repository handles previews, curriculum versions, and the operation ledger shared by curriculum and study. Its generic apply operation validates the claim before it calls the supplied write step. A returned value becomes the saved result. When the write step returns no value, the ledger expires the lease for retry. An operation claim contains the owner, request ID, frozen worker request, current token, and any already saved terminal result. Rejections carry a structured issue with a short reason and, where applicable, a flag saying the caller can retry.
 
 ## Before calling the Planner
 
