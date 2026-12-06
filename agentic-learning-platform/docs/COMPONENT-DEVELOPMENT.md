@@ -20,6 +20,7 @@ The component tests use synthetic inputs and deterministic substitutes. After de
 | Learner Context | [Context projections and updates](../backend/app/agents/learning_context/agent.py) | `test_learning_context.py` |
 | Orchestrator, tutoring | [Teaching turn and repository boundary](../backend/app/orchestrator/orchestrator.py) | `test_orchestrator.py` |
 | Orchestrator, curriculum | [Goal preview, publication, and roadmap](../backend/app/orchestrator/workflows.py) | `test_curriculum_workflow.py` |
+| Orchestrator, study | [Course entry and resume](../backend/app/orchestrator/study.py) | `test_course_study.py` |
 | Teaching Library | [Library lookup boundary](../backend/app/services/knowledge_service.py) | `test_teaching_library.py` |
 | Learner API demo | [FastAPI routes](../backend/app/main.py) | `test_workbench_flow.py` |
 
@@ -35,3 +36,8 @@ The component tests use synthetic inputs and deterministic substitutes. After de
 The teaching slice reserves a stable worker request, builds an objective-scoped snapshot, validates a Tutor report, and saves the reply and practice evidence through a repository interface. The test repository is in memory. Tests cover retry identity, replay, cross-learner access to the fixture store, and reuse of an accepted observation in a subsequent teaching turn.
 
 The component harness and the [LibreChat demo](../infra/librechat/README.md) are separate entry points. The demo still uses the legacy deterministic routes in `main.py`. Attach new components to those routes as the team implements them. The fixtures establish shapes and representative flows. The full MVP acceptance cases still govern work such as production repository transactions, server-owned sessions, familiarity and replan workflows, source admission, and real teaching and assessment.
+
+The study integration tests connect the Tutor harness to a SQLite repository,
+publish a fixture curriculum, and resume from a reopened database. They exercise
+the start-as-planned choice while the optional familiarity dialogue stays open
+for implementation.

@@ -1,6 +1,7 @@
-"""One replaceable teaching slice for the component integration harness."""
+"""Validate and apply a scoped teaching turn."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Protocol
 from uuid import uuid4
 
@@ -27,8 +28,16 @@ class TeachingSession(Contract):
     remediation: Remediation | None = None
 
 
+@dataclass(frozen=True)
+class TurnClaim:
+    session: TeachingSession
+    request: TeachRequest
+    saved: TeachResult | None = None
+    token: str | None = None
+
+
 class TurnStore(Protocol):
-    """Resolve an owned session, keep frozen requests, and atomically accept a turn."""
+    """Resolve an owned session, freeze requests, and apply a report once."""
 
     def reserve_turn(
         self,
@@ -37,12 +46,12 @@ class TurnStore(Protocol):
         request_id: str,
         learner_input: LearnerInput,
         build: Callable[[TeachingSession], TeachRequest],
-    ) -> tuple[TeachingSession, TeachRequest, TeachOutput | None]: ...
+    ) -> TurnClaim: ...
 
-    def accept_turn(
-        self, learner_id: str, request: TeachRequest, expected: TeachingSession,
-        updated: TeachingSession, output: TeachOutput,
-    ) -> TeachOutput: ...
+    def finish_turn(
+        self, learner_id: str, claim: TurnClaim, result: TeachResult,
+        updated: TeachingSession | None = None,
+    ) -> TeachResult: ...
 
 
 class Orchestrator:
@@ -83,17 +92,30 @@ class Orchestrator:
                 ),
             )
 
-        session, request, saved = self.store.reserve_turn(
-            learner_id, session_id, request_id, learner_input, build,
-        )
+        claim = self.store.reserve_turn(learner_id, session_id, request_id, learner_input, build)
+        if claim.saved is not None:
+            return claim.saved
+        session, request = claim.session, claim.request
         envelope = dict(request_id=request.request_id, action=request.action, references=request.references)
-        if saved is not None:
-            return TeachResult(**envelope, output=saved)
-        result = self.tutor.teach_turn(request)
+
+        def reject(code: str, reason: str) -> TeachResult:
+            result = TeachResult(**envelope, issue=Issue(code=code, reason=reason, retryable=True))
+            return self.store.finish_turn(learner_id, claim, result)
+
+        try:
+            raw = self.tutor.teach_turn(request)
+            if not isinstance(raw, TeachResult):
+                return reject("invalid_output", "Tutor did not return a teaching report")
+            result = TeachResult.model_validate_json(raw.model_dump_json())
+        except TimeoutError:
+            return reject("unavailable", "Tutor timed out")
+        except ValueError:
+            return reject("invalid_output", "Tutor returned an invalid teaching report")
+
         if not result.matches(request):
-            return TeachResult(**envelope, issue=Issue(code="invalid_output", reason="Tutor references did not match the turn"))
+            return reject("invalid_output", "Tutor references did not match the turn")
         if result.issue is not None:
-            return result
+            return self.store.finish_turn(learner_id, claim, result)
         output = result.output
         assert output is not None
         objective_id = session.objective.id
@@ -113,7 +135,7 @@ class Orchestrator:
                 for o in output.observations
             )
         ):
-            return TeachResult(**envelope, issue=Issue(code="invalid_output", reason="Tutor report exceeded its assigned scope"))
+            return reject("invalid_output", "Tutor report exceeded its assigned scope")
 
         turn = TranscriptTurn(
             turn_id=turn_id, objective_id=objective_id, learner_input=learner_input.text, reply=output.reply,
@@ -131,5 +153,4 @@ class Orchestrator:
             "context": append_turn(session.context, turn, evidence),
             "pending_exercise": output.pending_exercise,
         })
-        accepted = self.store.accept_turn(learner_id, request, session, updated, output)
-        return TeachResult(**envelope, output=accepted)
+        return self.store.finish_turn(learner_id, claim, result, updated)

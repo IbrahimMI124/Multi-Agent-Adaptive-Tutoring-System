@@ -1,4 +1,4 @@
-"""SQLite schema and transaction boundary for the curriculum workflow slice."""
+"""SQLite schema and transaction boundary for the Orchestrator."""
 
 import sqlite3
 from collections.abc import Iterator
@@ -25,6 +25,17 @@ CREATE TABLE IF NOT EXISTS curricula (
 
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_curriculum
 ON curricula (learner_id) WHERE active = 1;
+
+CREATE TABLE IF NOT EXISTS study_sessions (
+    learner_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    course_id TEXT NOT NULL,
+    session_json TEXT NOT NULL,
+    PRIMARY KEY (learner_id, session_id),
+    UNIQUE (learner_id, version, course_id),
+    FOREIGN KEY (learner_id, version) REFERENCES curricula (learner_id, version)
+);
 
 CREATE TABLE IF NOT EXISTS curriculum_operations (
     learner_id TEXT NOT NULL,

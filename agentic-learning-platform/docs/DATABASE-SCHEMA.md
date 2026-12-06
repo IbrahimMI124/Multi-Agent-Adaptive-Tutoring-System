@@ -28,10 +28,18 @@ Reusable teaching entries live behind the [shared library interface](TEACHING-LI
 ## Initial curriculum repository
 
 The [SQLite slice](../backend/app/db/database.py) persists goal previews,
-versioned plans, and reserved Planner operations. The proposal is one validated
+versioned plans, owned study sessions, and reserved operations. The proposal is one validated
 JSON value per published version for this slice. Publication links it to an
 owned preview with a foreign key and enforces one active version per learner.
 Operations are keyed by learner and request ID and store the action, input
 fingerprint, frozen request, expiry, claim token, and accepted result. The token
 keeps an expired worker from applying effects after a newer claim takes over.
 The reservation and result writes use separate short transactions.
+
+The study slice stores a validated session value keyed by learner and session
+ID. It enforces one session per learner, version, and course. The same
+operation ledger reserves course entry and Tutor turns, so reusing a request
+ID across these actions or curriculum mutations conflicts. A Tutor reservation
+freezes both the starting session and the worker request. A Tutor commit checks
+that the plan remains active and the starting session still matches. It writes
+the updated session and accepted result together.

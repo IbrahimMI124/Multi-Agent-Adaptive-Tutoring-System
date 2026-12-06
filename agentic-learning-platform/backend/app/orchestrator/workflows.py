@@ -41,6 +41,14 @@ class Roadmap(Contract):
     next_action: str = "open_course"
 
 
+def prerequisite_blockers(curriculum: PublishedCurriculum) -> dict[str, tuple[str, ...]]:
+    """All direct predecessors remain outstanding until assessment records exist."""
+    predecessors: dict[str, dict[str, None]] = {course.id: {} for course in curriculum.proposal.courses}
+    for edge in curriculum.proposal.prerequisites:
+        predecessors[edge.downstream_course_id][edge.upstream_course_id] = None
+    return {course_id: tuple(blocked_by) for course_id, blocked_by in predecessors.items()}
+
+
 class CurriculumWorkflow:
     """Caller provides the learner identity resolved by its authentication layer."""
 
@@ -98,15 +106,10 @@ class CurriculumWorkflow:
 
     def get_curriculum(self, learner_id: str, version: int) -> Roadmap:
         curriculum = self.repository.get(learner_id, version)
-        predecessors: dict[str, list[str]] = {course.id: [] for course in curriculum.proposal.courses}
-        for edge in curriculum.proposal.prerequisites:
-            blocked_by = predecessors[edge.downstream_course_id]
-            if edge.upstream_course_id not in blocked_by:
-                blocked_by.append(edge.upstream_course_id)
-        # A new route has no completion records. The assessment slice will own those.
+        predecessors = prerequisite_blockers(curriculum)
         return Roadmap(curriculum=curriculum, courses=tuple(
             CourseAvailability(course=course, available=not predecessors[course.id],
-                               blocked_by=tuple(predecessors[course.id]))
+                               blocked_by=predecessors[course.id])
             for course in curriculum.proposal.courses
         ))
 

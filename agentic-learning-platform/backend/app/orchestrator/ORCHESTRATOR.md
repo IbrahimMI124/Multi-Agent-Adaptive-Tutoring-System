@@ -15,10 +15,28 @@ its own timeout. The database reservation determines whether a result can still
 be accepted and when the request can be retried.
 
 A new roadmap exposes every syllabus and lists the blockers for each course.
-Because this slice handles new routes, it treats every prerequisite as
-outstanding. Course entry, progress changes, replan, and wiring to authenticated
-FastAPI routes remain separate implementation steps. The LibreChat demo routes
+The current slice treats prerequisites as outstanding until the assessment
+workflow can record completions. Progress changes, replan, and authenticated
+FastAPI wiring remain separate implementation steps. The LibreChat demo routes
 still run their existing workbench workflow.
 
 Run `PYTHONPATH=backend python -m pytest -q tests/test_curriculum_workflow.py`
 from the implementation directory with the development requirements installed.
+
+## Implemented study entry and resume
+
+[CourseStudy](study.py) implements the explicit start-as-planned choice for an
+available course in the active curriculum. It saves one session per learner,
+version, and course with the mandatory objectives in syllabus order, the first
+active objective, and the versioned guided-practice strategy. The separate
+Planner familiarity conversation is still to be wired.
+
+Use [StudyRepository](../db/study_repository.py) both for entry and resume and
+as the Tutor Orchestrator's turn store. A fresh re-entry or resume reads the
+current state. Repeating the same open request ID replays its original result.
+An accepted Tutor turn saves the transcript, practice evidence, pending exercise,
+and result together. A conflicting or late turn cannot replace a later accepted
+update. The caller supplies an already resolved learner ID.
+
+The offline entry, resume, and persistence tests are in
+`tests/test_course_study.py`.

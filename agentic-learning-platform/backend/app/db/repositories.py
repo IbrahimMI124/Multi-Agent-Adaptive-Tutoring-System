@@ -103,8 +103,10 @@ class CurriculumRepository:
     def _active_issue() -> Issue:
         return Issue(code="conflict", reason="An active curriculum already exists. Use replan to replace it.")
 
-    def finish(self, claim: Operation, result: PlannerResult) -> str:
-        """Save the first valid terminal result and its effects in one transaction."""
+    def apply(
+        self, claim: Operation, effect: Callable[[sqlite3.Connection], str | None],
+    ) -> str | None:
+        """Apply a claim once. Returning no result releases the claim for retry."""
         key = (claim.learner_id, claim.request_id)
         with self.database.transaction(write=True) as db:
             saved = db.execute(
@@ -115,13 +117,25 @@ class CurriculumRepository:
                 return saved["result_json"]
             if saved["lease_token"] != claim.token or saved["lease_until"] <= self.clock():
                 raise CurriculumIssue(Issue(code="unavailable", reason="The reservation expired", retryable=True))
-            if result.issue is not None and result.issue.retryable:
+            result = effect(db)
+            if result is None:
                 db.execute(
                     "UPDATE curriculum_operations SET lease_until = ? WHERE learner_id = ? AND request_id = ?",
                     (self.clock(), *key),
                 )
-                return result.model_dump_json()
+            else:
+                db.execute(
+                    "UPDATE curriculum_operations SET result_json = ? WHERE learner_id = ? AND request_id = ?",
+                    (result, *key),
+                )
+            return result
 
+    def finish(self, claim: Operation, result: PlannerResult) -> str:
+        """Save a Planner result and its effects in one transaction."""
+        def accept(db: sqlite3.Connection) -> str | None:
+            if result.issue is not None and result.issue.retryable:
+                return None
+            accepted = result
             preview_id = result.references.preview_id
             if isinstance(result.output, GoalPreview):
                 db.execute(
@@ -130,19 +144,17 @@ class CurriculumRepository:
                 )
             elif isinstance(result.output, CurriculumProposal):
                 if self._has_active(db, claim.learner_id):
-                    result = result.model_copy(update={"output": None, "issue": self._active_issue()})
+                    accepted = result.model_copy(update={"output": None, "issue": self._active_issue()})
                 else:
                     db.execute(
                         "INSERT INTO curricula (learner_id, version, preview_id, proposal_json, active) "
                         "VALUES (?, 1, ?, ?, 1)",
                         (claim.learner_id, preview_id, result.output.model_dump_json()),
                     )
-            frozen = result.model_dump_json()
-            db.execute(
-                "UPDATE curriculum_operations SET result_json = ? WHERE learner_id = ? AND request_id = ?",
-                (frozen, *key),
-            )
-            return frozen
+            return accepted.model_dump_json()
+
+        saved = self.apply(claim, accept)
+        return saved if saved is not None else result.model_dump_json()
 
     def get(self, learner_id: str, version: int) -> PublishedCurriculum:
         with self.database.transaction() as db:

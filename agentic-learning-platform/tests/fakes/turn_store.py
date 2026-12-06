@@ -1,14 +1,14 @@
 from dataclasses import dataclass
 
-from app.agents.tutor.schemas import TeachOutput, TeachRequest
-from app.orchestrator.orchestrator import TeachingSession
+from app.agents.tutor.schemas import TeachRequest, TeachResult
+from app.orchestrator.orchestrator import TeachingSession, TurnClaim
 
 
 @dataclass
 class Reservation:
     before: TeachingSession
     request: TeachRequest
-    result: TeachOutput | None = None
+    result: TeachResult | None = None
 
 
 class MemoryTurnStore:
@@ -30,15 +30,19 @@ class MemoryTurnStore:
             or operation.request.payload.learner_input != learner_input
         ):
             raise ValueError("Request ID was reused with different input")
-        return operation.before, operation.request, operation.result
+        return TurnClaim(operation.before, operation.request, operation.result)
 
-    def accept_turn(self, learner_id, request, expected, updated, output):
+    def finish_turn(self, learner_id, claim, result, updated=None):
+        request = claim.request
         operation = self.operations[(learner_id, request.request_id)]
         if operation.result is not None:
             return operation.result
+        if result.issue is not None and result.issue.retryable:
+            return result
         key = (learner_id, request.references.session_id)
-        if self.sessions[key] != expected:
+        if self.sessions[key] != claim.session:
             raise ValueError("Session changed while the Tutor was working")
-        self.sessions[key] = updated
-        operation.result = output
-        return output
+        if updated is not None:
+            self.sessions[key] = updated
+        operation.result = result
+        return result
