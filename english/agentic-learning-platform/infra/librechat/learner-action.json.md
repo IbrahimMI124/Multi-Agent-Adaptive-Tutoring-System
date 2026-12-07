@@ -7,3 +7,5 @@ Sign-in and sign-out are outside the tool list. Credentials and learner ID are a
 To respond to familiarity, submit the exact question ID and learner's unmodified answer. To quit the check, use continue-as-planned without the question or answer fields.
 
 Four assessment tools confirm a saved assignment revision, start an attempt, read it by ID, and submit exact learner answers or blanks. Targeted scope is a list of assigned mandatory objective IDs. Each submission includes one answer entry per item, with optional reasoning and an explicit blank marker. Confirming, starting, and submitting require request IDs.
+
+Three recovery tools accept a saved attempt ID and a new action request ID. Retry recovers the frozen operation on the server. Abandon returns the closed attempt and restored study. Report also takes the exact item ID and learner’s reason.

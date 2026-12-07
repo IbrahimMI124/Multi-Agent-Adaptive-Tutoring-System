@@ -9,3 +9,5 @@ Port 8001 serves the authenticated learner API with seeded sign-in for direct te
 On a fresh course, try optional familiarity. The demo recognizes preconditions, abstraction, both, or neither. An unclear answer can trigger one focused follow-up. You can continue as planned at either prompt. Existing sessions retain their current activity. A skip changes instruction and can point to the normal assessment, without clearing course progression.
 
 Finish the current assignment, then open the completion assessment. The learner gives an answer or an explicit blank for every item and confirms final submission. Leave one objective blank to check that only that objective is assigned for review and the next course remains locked. Finish review and pass a fresh verification to unlock the next course. The local Assessment worker uses seeded items and a deterministic rubric.
+
+Ask the authenticated agent to retry a saved attempt after an interruption, report a question with a concrete reason, or abandon before submitting. It returns the current attempt, report reference, or saved study assignment respectively.

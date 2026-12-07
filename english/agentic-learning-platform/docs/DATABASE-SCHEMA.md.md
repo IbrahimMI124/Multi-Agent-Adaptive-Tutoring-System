@@ -9,3 +9,5 @@ Learner session storage adds a token hash, learner ID, and expiry. Sign-out remo
 A study session now records the pending familiarity question, issued question IDs, and skipped instruction IDs. One reserved operation commits the new answer evidence and assignment together. These effects never change course completion.
 
 An owned attempt row stores its indexed state, presentation, private snapshot, and frozen submission. Keep only one active attempt per learner and version. The completion series freezes policy and eligibility. Accept the grade and all associated evidence, review, and completion writes atomically.
+
+Assessment recovery records which original operation a retry refers to. That operation keeps its frozen payload. Abandonment settles the attempt and unfinished preparation together. An issue row includes the learner, attempt and item, reason, review status, and creation time. The receipt and issue are committed together.

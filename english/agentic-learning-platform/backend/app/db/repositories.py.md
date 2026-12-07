@@ -22,3 +22,5 @@ When assembling a new curriculum request, look up the preview under the current 
 Reading a curriculum requires both the owner and version. The repository validates the stored proposal when loading it and returns it with its version. Another learner requesting the same version sees the same unavailable issue as for a missing version.
 
 Curriculum reads can also list the learner's completed course IDs for the requested version. The roadmap uses these scoped rows to compute blockers.
+
+For a database-only action, compare the action and input fingerprint before replaying a result. Save a new effect and replay result together. Assessment recovery can reclaim a server-selected original operation when its reservation has expired and no accepted result exists. The claim gets a new token and deadline and keeps the original request ID and inputs.
