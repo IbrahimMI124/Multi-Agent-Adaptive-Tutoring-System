@@ -115,8 +115,9 @@ def test_late_tutor_result_does_not_replace_the_accepted_exercise(published, tut
     slow = Orchestrator(repository, slow_worker)
     fast = Orchestrator(repository, tutor)
     start = LearnerInput(kind="start")
+    switch = LearnerInput(kind="message", text="Use a worked example.", different_approach=True)
     with ThreadPoolExecutor(max_workers=1) as pool:
-        pending = pool.submit(slow.teach_turn, LEARNER, session_id, "slow", start)
+        pending = pool.submit(slow.teach_turn, LEARNER, session_id, "slow", switch)
         try:
             assert started.wait(timeout=5)
             winning = fast.teach_turn(LEARNER, session_id, "fast", start)
@@ -124,11 +125,80 @@ def test_late_tutor_result_does_not_replace_the_accepted_exercise(published, tut
             release.set()
         rejected = pending.result(timeout=5)
     assert rejected.issue.code == "conflict" and not rejected.issue.retryable
-    assert slow.teach_turn(LEARNER, session_id, "slow", start) == rejected
+    assert slow.teach_turn(LEARNER, session_id, "slow", switch) == rejected
     assert len(slow_worker.requests) == 1
     current = study.resume_session(LEARNER, session_id)
     assert current.pending_exercise == winning.output.pending_exercise
     assert len(current.context.transcript) == 1
+    assert current.strategy == state.strategy and not current.strategy_changes
+
+
+def test_requested_strategy_survives_restart_and_applies_to_next_turn(published, tutor):
+    path, repository, version = published
+    initial = CourseStudy(repository).open_course(LEARNER, "entry", version, CONTRACTS.id)
+    session_id = initial.context.session_id
+    service = Orchestrator(repository, tutor)
+    first = service.teach_turn(LEARNER, session_id, "start", LearnerInput(kind="start"))
+    switch = LearnerInput(kind="message", text="Use a worked example.", different_approach=True)
+    advice = service.teach_turn(LEARNER, session_id, "change", switch)
+    assert tutor.requests[-1].payload.strategy == initial.strategy
+    assert advice.output.pending_exercise == first.output.pending_exercise
+    assert service.teach_turn(LEARNER, session_id, "change", switch) == advice
+
+    reopened = StudyRepository(CurriculumRepository(OrchestratorDatabase(path)))
+    resumed = CourseStudy(reopened).resume_session(LEARNER, session_id)
+    change, = resumed.strategy_changes
+    assert change.signal == "learner_request" and change.turn_id == advice.references.turn_id
+    assert resumed.strategy.id == "worked_example" and resumed.strategy == change.selected
+    assert resumed.strategy.version == 1 and "analogous" in resumed.strategy.instructions
+    assert resumed.assignment_revision == initial.assignment_revision
+    assert not resumed.ready_for_assessment and not resumed.course_complete
+
+    worker = FixtureTutor()
+    service = Orchestrator(reopened, worker)
+    worked = service.teach_turn(
+        LEARNER, session_id, "apply", LearnerInput(kind="message", text="Show me the explanation."),
+    )
+    assert worker.requests[-1].payload.strategy == resumed.strategy
+    assert "Worked example:" in worked.output.reply
+    exercise = worked.output.pending_exercise
+    assert exercise.id == first.output.pending_exercise.id
+    answer = service.teach_turn(LEARNER, session_id, "answer", LearnerInput(
+        kind="exercise_answer", text="The condition is the caller's responsibility.", exercise_id=exercise.id,
+    ))
+    assert answer.output.observations[0].assistance == "worked_example"
+
+    service.teach_turn(LEARNER, session_id, "questioning", LearnerInput(
+        kind="message", text="Ask me guided questions.", different_approach=True,
+    ))
+    questioning = service.teach_turn(LEARNER, session_id, "apply-questions", LearnerInput(
+        kind="message", text="Let's go on.",
+    ))
+    assert worker.requests[-1].payload.strategy.id == "guided_questioning"
+    assert questioning.output.reply == "What has to be true before the function can run?"
+
+
+def test_summary_is_present_in_next_request_and_survives_restart(published, tutor):
+    path, repository, version = published
+    initial = CourseStudy(repository).open_course(LEARNER, "entry", version, CONTRACTS.id)
+    session_id = initial.context.session_id
+    service = Orchestrator(repository, tutor)
+    for number in range(12):
+        discussed = service.teach_turn(LEARNER, session_id, f"turn-{number}", LearnerInput(
+            kind="message", text=f"Follow-up {number}.",
+        ))
+    assert tutor.requests[-1].payload.context.summary is None
+    reopened = StudyRepository(CurriculumRepository(OrchestratorDatabase(path)))
+    after = CourseStudy(reopened).resume_session(LEARNER, session_id).context
+    summary, = after.objective_summaries
+    assert summary.revision == 1 and summary.through_turn_id == discussed.references.turn_id
+    assert len(after.transcript) == 12
+    next_worker = FixtureTutor()
+    Orchestrator(reopened, next_worker).teach_turn(LEARNER, session_id, "later", LearnerInput(
+        kind="message", text="Continue.",
+    ))
+    sent = next_worker.requests[-1].payload.context
+    assert sent.summary == summary and not sent.recent_turns
 
 
 def test_tutor_timeout_releases_operation_and_reuses_frozen_turn(published):

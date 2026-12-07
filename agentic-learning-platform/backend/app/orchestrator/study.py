@@ -5,20 +5,14 @@ from uuid import uuid4
 from ..agents.learning_context.schemas import ContextRecord
 from ..agents.planner.agent import Planner
 from ..agents.planner.schemas import FamiliarityAnswer
-from ..agents.tutor.schemas import Strategy
 from ..contracts.common import Issue
 from ..contracts.models import PublishedCurriculum, StudyRecommendation
 from ..db.repositories import CurriculumIssue
 from ..db.study_repository import StudyRepository, StudyUpdate
 from .familiarity import FALLBACK, FamiliarityReply, as_planned, record_answer, run_familiarity
 from .orchestrator import TeachingSession
+from .pedagogy import GUIDED_PRACTICE
 from .workflows import prerequisite_blockers
-
-GUIDED_PRACTICE = Strategy(
-    id="guided_practice", version=1,
-    instructions="Ask the learner to try a task on the assigned objective, then respond with formative feedback.",
-)
-
 
 class CourseStudy:
     def __init__(self, repository: StudyRepository, planner: Planner | None = None):

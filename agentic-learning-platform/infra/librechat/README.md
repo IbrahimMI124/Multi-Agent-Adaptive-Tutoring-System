@@ -63,6 +63,10 @@ abandon if you want to return to the current assignment. To report an
 assessment problem, identify the question and give the reason. The agent
 returns a reference for maintainer review.
 
+To exercise a strategy change, ask for a worked example while studying,
+then ask to continue. The second turn uses the saved worked-example strategy.
+Resuming the study session returns the selected strategy and current exercise.
+
 You can also sign in directly via `POST /auth/session` with the matching
 username and password from `.local/learner-accounts.json`. The API uses a
 revocable, expiring cookie. The API also accepts the session token in a bearer header for server clients

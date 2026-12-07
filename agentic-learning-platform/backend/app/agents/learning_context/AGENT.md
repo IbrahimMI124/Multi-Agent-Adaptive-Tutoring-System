@@ -26,4 +26,6 @@ A Tutor snapshot includes relevant course history, preferences, and recent turns
 - Refresh when 12 completed turns are unsummarized, or sooner when the configured context budget would be exceeded. Accept the summary only for the matching session and range. Apply it to the summary fields only. Read structured evidence from the latest committed view.
 - Scope every worker snapshot to the owned session and assigned objectives. Keep private assessment keys in their attempt record.
 
+The workbench refreshes an objective's summary in the accepted turn update after 12 unsummarized turns for that objective or 12,000 characters of unsummarized dialogue. It stores short excerpts and the last covered turn. A Tutor call for that objective sees its summary and later scoped turns. The full transcript remains in the private record.
+
 See the [Orchestrator](../../../../../LEARNING_ORCHESTRATOR.md), [shared contracts](../../../../docs/AGENT-CONTRACTS.md), and [data schema](../../../../docs/DATABASE-SCHEMA.md).

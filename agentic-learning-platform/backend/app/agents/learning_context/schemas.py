@@ -9,6 +9,7 @@ class Summary(Contract):
     revision: int = Field(ge=1)
     through_turn_id: str
     text: str
+    objective_id: str | None = None
 
 
 class SummaryProposal(Contract):
@@ -16,6 +17,7 @@ class SummaryProposal(Contract):
     base_revision: int = Field(ge=0)
     through_turn_id: str
     text: str
+    objective_id: str | None = None
 
 
 class TutorContext(Contract):
@@ -35,3 +37,4 @@ class ContextRecord(Contract):
     evidence: tuple[Evidence, ...] = ()
     transcript: tuple[TranscriptTurn, ...] = ()
     summary: Summary | None = None
+    objective_summaries: tuple[Summary, ...] = ()

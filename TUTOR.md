@@ -83,6 +83,8 @@ Each **source reference** identifies the approved resource, title, publisher or 
 
 A **recommended next action** includes a reason and the relevant objective IDs. The recommendation is advisory; the Orchestrator determines the actual next action. Readiness for assessment means the assigned instruction appears sufficiently covered to offer a check, not that mastery or course completion has been established.
 
+For a `reconsider_strategy` recommendation, the Tutor may include a supported `strategy_id` and a reason. Use `difficulty` for a scoped observation of learner difficulty. The Orchestrator validates the recommendation and persists any accepted switch for the following turn. The current turn uses the strategy carried in its request.
+
 An unsuccessful call returns a **teaching issue** with the originating references, reason, affected objective when known, and a recovery action for the Orchestrator. It must not report fabricated observations or successful completion.
 
 ## 7. Internal Workflow

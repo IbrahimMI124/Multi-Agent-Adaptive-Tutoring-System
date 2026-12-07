@@ -45,6 +45,8 @@ The selected MVP route contains required courses. Alternative directions appear 
 
 It returns a learner-facing reply, approved source references, an observation list that may be empty, an optional pending exercise, and an advisory next action with a reason. The exercise has an ID, objective, prompt, and assistance history. Each observation identifies the objective, an originating turn or exercise, and concise supporting evidence. For a response to practice, include assistance if known as `independent`, `hinted`, or `worked_example`. Evidence from practice supports instructional choices.
 
+Use `different_approach: true` for an explicit learner request to change the approach. A `reconsider_strategy` advisory can name an optional `strategy_id` and gives a reason. The v1 strategy IDs are `guided_practice`, `guided_questioning`, and `worked_example`. Use observation kind `difficulty` for supported difficulty on the assigned objective. A switch requires an explicit request or difficulty across two accepted turns on the objective since the previous switch. The Orchestrator selects the registered instructions for the next turn.
+
 ## Assessment actions
 
 | Action | Input | Result |

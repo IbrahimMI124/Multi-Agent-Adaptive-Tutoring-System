@@ -296,7 +296,8 @@
                     "description": "Required only for exercise_answer. Use the exact pending ID."
                   },
                   "different_approach": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "description": "True only if the learner explicitly requests another teaching approach."
                   }
                 },
                 "required": [

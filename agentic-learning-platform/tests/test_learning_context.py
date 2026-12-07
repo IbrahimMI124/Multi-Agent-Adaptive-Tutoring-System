@@ -1,6 +1,8 @@
 import pytest
 
-from app.agents.learning_context.agent import accept_summary, append_evidence, append_turn, tutor_snapshot
+from app.agents.learning_context.agent import (
+    SUMMARY_CHARACTER_BUDGET, accept_summary, append_evidence, append_turn, refresh_summary, tutor_snapshot,
+)
 from app.agents.learning_context.schemas import SummaryProposal
 from app.contracts.events import Evidence, TranscriptTurn
 
@@ -55,3 +57,23 @@ def test_corrected_self_report_remains_traceable(context_record):
     record = append_evidence(context_record, (earlier, correction))
     assert record.evidence == (earlier, correction)
     assert tutor_snapshot(record, frozenset({"spec_parts"})).evidence == (correction,)
+
+
+def test_context_budget_refresh_summarizes_only_the_selected_objective(context_record):
+    first = TranscriptTurn(turn_id="1", objective_id="abstraction", learner_input="Private to this objective", reply="Example.")
+    second = TranscriptTurn(turn_id="2", objective_id="spec_parts", learner_input="x" * SUMMARY_CHARACTER_BUDGET, reply="Reply.")
+    third = TranscriptTurn(turn_id="3", objective_id="spec_parts", learner_input="Next question.", reply="Next reply.")
+    updated = append_turn(append_turn(context_record, first, ()), second, ())
+    refreshed = refresh_summary(updated, "spec_parts")
+    summary, = refreshed.objective_summaries
+    assert summary.through_turn_id == second.turn_id and "Private" not in summary.text
+    after = append_turn(refreshed, third, ())
+    scoped = tutor_snapshot(after, frozenset({"spec_parts"}))
+    assert scoped.summary == summary and scoped.recent_turns == (third,)
+    other = tutor_snapshot(after, frozenset({"abstraction"}))
+    assert other.summary is None and other.recent_turns == (first,)
+    with pytest.raises(ValueError, match="turn range"):
+        accept_summary(after, SummaryProposal(
+            session_id=after.session_id, base_revision=1, through_turn_id=first.turn_id,
+            objective_id="spec_parts", text="Outside scope.",
+        ))

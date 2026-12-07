@@ -87,11 +87,24 @@ clearance. When every mandatory objective is demonstrated in a completion
 series, the Orchestrator saves completion in the same transaction as the
 grade and unlocks eligible courses.
 
+## Implemented teaching strategy and context
+
+[Strategy selection](pedagogy.py) uses three versioned strategies. The Tutor
+can name one when recommending reconsideration. The Orchestrator accepts a
+supported change for an explicit learner request or after two distinct
+difficulty turns for the same objective since the last switch. It saves the
+selection, reason, and originating turn with the accepted teaching result.
+The next request carries the selected instructions and scoped context.
+
+The context helper refreshes an objective's summary after 12 unsummarized
+turns or 12,000 characters. It stores bounded excerpts and a cursor. Later
+Tutor requests carry that summary and subsequent scoped turns alongside
+the latest relevant structured evidence.
+
 ## Further implementation order
 
-1. **Teaching and context.** Let the Tutor suggest a durable teaching strategy,
-   validate and save it in the Orchestrator, and apply it to the next turn.
-   Advance through assigned objectives and refresh summaries by cursor.
+1. **Objective navigation.** Advance through the remaining assigned objectives
+   in syllabus order and retain the current assignment across resume.
 2. **Replan.** Publish another version, preserve history and scoped evidence,
    and prevent old operations from changing active progress.
 3. **Worker integration.** Replace the deterministic adapters behind their

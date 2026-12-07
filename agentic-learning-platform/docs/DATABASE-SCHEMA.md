@@ -70,3 +70,10 @@ transaction, preventing a late result from reopening it. An
 `assessment_issues` row stores the owner, attempt and item references,
 learner's reason, creation time, and pending review status. Saving the
 report and its replay receipt is atomic.
+
+The study session stores the active strategy and its versioned instructions
+along with accepted switches, each linked to an objective, a Tutor turn,
+and the reason and signal for the switch. Objective summaries keep their
+own revisions and transcript cursors under the private context record.
+The Tutor result, strategy update, summary, and scoped evidence are
+committed through the same accepted turn.

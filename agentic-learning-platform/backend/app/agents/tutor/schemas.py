@@ -66,6 +66,7 @@ class AdvisoryAction(Contract):
     action: Literal["continue", "practice", "review", "reconsider_strategy", "offer_assessment"]
     objective_ids: tuple[str, ...] = Field(min_length=1)
     reason: str
+    strategy_id: str | None = None
 
 
 class TeachOutput(Contract):

@@ -13,7 +13,7 @@ The demo uses seeded accounts. POST /auth/session signs in and creates an expiri
 | `get_curriculum` | GET /curricula/{version} | Return the owned roadmap, course availability, and every syllabus, including locked courses. |
 | `open_course` | POST /curricula/{version}/courses/{course_id}/sessions | Start or restore a session for an available course. Optionally choose to start as planned. Return a session ID and a familiarity prompt or the initial assignment. |
 | `respond_to_familiarity` | POST /sessions/{id}/familiarity | Reply to the saved question ID or continue as planned. Return at most one follow-up or the objective assignments. |
-| `teach_turn` | POST /sessions/{id}/turns | Learner message or response with the current exercise ID. An optional instruction requests a different approach. Return the reply, citations where applicable, active objective, and pending exercise or next action. |
+| `teach_turn` | POST /sessions/{id}/turns | Learner message or response with the current exercise ID. Set `different_approach` if the learner asks for a different teaching approach. Return the reply, citations where applicable, active objective, and pending exercise or next action. |
 | `finish_study` | POST /sessions/{id}/finish-study | Confirm the current saved assignment revision. Return the next required work or assessment availability. |
 | `start_assessment` | POST /sessions/{id}/assessments | A permitted purpose and, for a targeted check, the allowed objective IDs. Return the attempt ID and its preparation state or public presentation. |
 | `submit_assessment` | POST /attempts/{id}/submission | Final answers by item ID and required working. Return pending or the stored result with feedback. |
@@ -68,6 +68,12 @@ that operation is in flight, it returns the current pending state.
 Abandonment returns to the saved assignment and closes any pending
 preparation. Issue reports persist under the owned attempt and item.
 Maintainer adjudication and replan remain separate implementation steps.
+
+The Tutor can recommend switching after a learner request or repeated
+difficulty. The Orchestrator records an accepted switch and sends the
+selected instructions on the following turn. Resume returns the active
+strategy ID and version. Tutor calls receive relevant evidence and an
+objective-scoped summary once the summary threshold is reached.
 
 The API resolves identity from a server-issued session, never from worker inputs
 or a learner ID in a request body. The local LibreChat integration uses the same

@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from pydantic import Field, model_validator
 
-from ..agents.learning_context.agent import append_turn, tutor_snapshot
+from ..agents.learning_context.agent import append_turn, refresh_summary, tutor_snapshot
 from ..agents.learning_context.schemas import ContextRecord
 from ..agents.planner.schemas import FamiliarityQuestion
 from ..agents.tutor.agent import Tutor
@@ -17,6 +17,7 @@ from ..agents.tutor.schemas import (
 from ..contracts.common import Contract, Issue, References
 from ..contracts.events import Evidence, TranscriptTurn
 from ..contracts.models import Objective, StudyRecommendation
+from .pedagogy import StrategyChange, select_strategy
 
 
 class TeachingSession(Contract):
@@ -25,6 +26,7 @@ class TeachingSession(Contract):
     assignment: tuple[StudyRecommendation, ...]
     assignment_revision: int = Field(ge=1)
     strategy: Strategy
+    strategy_changes: tuple[StrategyChange, ...] = ()
     pending_exercise: Exercise | None = None
     remediation: Remediation | None = None
     familiarity_question: FamiliarityQuestion | None = None
@@ -162,8 +164,15 @@ class Orchestrator:
             )
             for i, observation in enumerate(output.observations)
         )
+        context = append_turn(session.context, turn, evidence)
+        change = select_strategy(
+            context, session.strategy, session.strategy_changes,
+            output.recommended_next_action, learner_input.different_approach,
+        )
         updated = session.model_copy(update={
-            "context": append_turn(session.context, turn, evidence),
+            "context": refresh_summary(context, objective_id),
             "pending_exercise": output.pending_exercise,
+            "strategy": change.selected if change else session.strategy,
+            "strategy_changes": (*session.strategy_changes, change) if change else session.strategy_changes,
         })
         return self.store.finish_turn(learner_id, claim, result, updated)
