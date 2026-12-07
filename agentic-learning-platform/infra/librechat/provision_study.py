@@ -20,8 +20,13 @@ INSTRUCTIONS = (
     "Use fresh request IDs for new mutations and the same ID only on retry. "
     "For course entry use start_as_planned=true. For a new teaching turn use kind=start. "
     "Only submit an exercise answer if the learner gave one, using the exact pending exercise ID. "
-    "On resume show the real pending exercise from the tool. If a tool denies access, say the resource "
-    "is unavailable and stop that operation. Assessment and familiarity are outside this agent's workflow."
+    "If the learner asks to resume study and does not know the session ID, read curriculum version 1 "
+    "(the only version supported here), find the requested course, and use open_course to restore the "
+    "current session. Do not ask for a version or session ID you can resolve with these tools. "
+    "Show the real pending exercise from the current tool result. An access denial ends that attempt only. "
+    "When the learner asks again, including after credentials are refreshed, make a fresh tool call instead "
+    "of repeating an earlier denial from chat history. If the fresh call returns 401, explain that the "
+    "study credential needs refreshing. Assessment and familiarity are outside this agent's workflow."
 )
 
 
