@@ -51,8 +51,11 @@ first question with **preconditions**, **abstraction**, **both**, or **neither**
 An unclear reply can produce one focused question. You can stop the check and
 continue as planned at either prompt. Existing sessions resume the activity
 already saved. Familiarity can skip instruction without clearing a course.
-The authenticated demo can report that the normal completion assessment is
-next. The assessment attempt itself is a later slice.
+The authenticated demo supports normal completion assessments, targeted checks,
+and verification after review. Confirm you finished the current saved
+assignment, start the assessment, and submit an answer or an explicit blank
+for each item. Use the reported review assignment if an objective remains.
+After verification, read the roadmap to confirm the unlock.
 
 You can also sign in directly via `POST /auth/session` with the matching
 username and password from `.local/learner-accounts.json`. The API uses a

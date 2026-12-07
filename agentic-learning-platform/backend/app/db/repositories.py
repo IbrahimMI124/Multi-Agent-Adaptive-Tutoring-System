@@ -156,6 +156,17 @@ class CurriculumRepository:
         saved = self.apply(claim, accept)
         return saved if saved is not None else result.model_dump_json()
 
+    @staticmethod
+    def completed_courses(db: sqlite3.Connection, learner_id: str, version: int) -> frozenset[str]:
+        rows = db.execute(
+            "SELECT course_id FROM course_completions WHERE learner_id = ? AND version = ?", (learner_id, version),
+        )
+        return frozenset(row["course_id"] for row in rows)
+
+    def completions(self, learner_id: str, version: int) -> frozenset[str]:
+        with self.database.transaction() as db:
+            return self.completed_courses(db, learner_id, version)
+
     def get(self, learner_id: str, version: int) -> PublishedCurriculum:
         with self.database.transaction() as db:
             row = db.execute(

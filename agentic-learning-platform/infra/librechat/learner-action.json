@@ -308,6 +308,197 @@
           }
         }
       }
+    },
+    "/sessions/{session_id}/finish-study": {
+      "post": {
+        "operationId": "finish_study",
+        "summary": "Confirm the learner finished the current study or review assignment",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Saved session ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned public assessment state or study action"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Use the same ID and inputs on retry."
+                  },
+                  "assignment_revision": {
+                    "type": "integer",
+                    "description": "The current saved assignment revision."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "assignment_revision"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/assessments": {
+      "post": {
+        "operationId": "start_assessment",
+        "summary": "Start completion, a targeted check, or scoped verification",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Saved session ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned public assessment state or study action"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Use the same ID and inputs on retry."
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "course_completion",
+                      "targeted_check",
+                      "post_remediation_verification"
+                    ]
+                  },
+                  "objective_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Assigned mandatory objective IDs for a targeted check only. Omit for other purposes."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "purpose"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attempts/{attempt_id}": {
+      "get": {
+        "operationId": "get_attempt",
+        "summary": "Read the public presentation or accepted grade of an owned attempt",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact saved attempt ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned public assessment state or study action"
+          }
+        }
+      }
+    },
+    "/attempts/{attempt_id}/submission": {
+      "post": {
+        "operationId": "submit_assessment",
+        "summary": "Submit the learner's final answers for each saved item",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact saved attempt ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned public assessment state or study action"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Use the same ID and inputs on retry."
+                  },
+                  "answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "item_id": {
+                          "type": "string",
+                          "description": "Exact item ID from the saved presentation."
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Learner's answer. An empty string is an explicit blank."
+                        },
+                        "working": {
+                          "type": "string",
+                          "description": "Reasoning supplied by the learner."
+                        }
+                      },
+                      "required": [
+                        "item_id",
+                        "text"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "answers"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

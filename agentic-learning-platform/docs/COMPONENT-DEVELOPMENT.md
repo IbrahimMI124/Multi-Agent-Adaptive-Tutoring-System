@@ -23,6 +23,7 @@ The component tests use synthetic inputs and deterministic substitutes. After de
 | Orchestrator, study | [Course entry and resume](../backend/app/orchestrator/study.py) | `test_course_study.py` |
 | Orchestrator, familiarity | [Familiarity decisions and evidence](../backend/app/orchestrator/familiarity.py) | `test_familiarity.py` |
 | Teaching Library | [Library lookup boundary](../backend/app/services/knowledge_service.py) | `test_teaching_library.py` |
+| Orchestrator, assessment | [Assessment and progression](../backend/app/orchestrator/assessment.py) | `test_assessment_workflow.py` |
 | Authenticated learner API | [Learner routes and views](../backend/app/api/learner_app.py) | `test_learner_api.py` |
 | Original learner API demo | [FastAPI routes](../backend/app/main.py) | `test_workbench_flow.py` |
 

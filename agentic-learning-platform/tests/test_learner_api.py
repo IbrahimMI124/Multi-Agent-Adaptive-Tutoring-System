@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.api.learner_app import create_learner_app
 from app.api.users import COOKIE
 from app.db.database import OrchestratorDatabase
+from app.agents.assessment.workbench import WorkbenchAssessment
 from app.agents.planner.workbench import WorkbenchPlanner
 from app.agents.tutor.workbench import WorkbenchTutor
 
@@ -15,7 +16,7 @@ ACCOUNTS = {"learner_a": "fixture-secret-a", "learner_b": "fixture-secret-b"}
 @pytest.fixture
 def api(tmp_path):
     db = OrchestratorDatabase(tmp_path / "owned.sqlite3")
-    return create_learner_app(db, ACCOUNTS, WorkbenchPlanner(), WorkbenchTutor()), db
+    return create_learner_app(db, ACCOUNTS, WorkbenchPlanner(), WorkbenchTutor(), WorkbenchAssessment()), db
 
 
 def sign_in(client, username):

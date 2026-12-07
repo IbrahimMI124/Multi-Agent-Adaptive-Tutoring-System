@@ -1,3 +1,4 @@
+from hashlib import sha256
 from typing import Literal
 
 from pydantic import Field, model_validator
@@ -8,6 +9,10 @@ from ...contracts.models import Course, ObjectiveStatus, SourceReference
 
 Purpose = Literal["course_completion", "targeted_check", "post_remediation_verification"]
 Judgment = Literal["met", "partially_met", "not_met", "no_response", "unscorable"]
+
+
+def prompt_fingerprint(prompt: str) -> str:
+    return sha256(" ".join(prompt.lower().split()).encode()).hexdigest()
 
 
 class Policy(Contract):

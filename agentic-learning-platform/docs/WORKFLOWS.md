@@ -49,13 +49,21 @@ Use bounded inline worker calls for v1. Give each in-flight reservation a deadli
 ## Implemented authenticated slice
 
 The separate learner API runs the routes for goal preview, publication,
-roadmap, course entry, familiarity, teaching, and resume. New entry accepts
+roadmap, course entry, familiarity, teaching, resume, and the initial
+assessment lifecycle. New entry accepts
 `start_as_planned: true` for the normal assignment or `false` for optional
 familiarity. If a question is pending, answer with its `question_id` and the
 learner's answer, or send `continue_as_planned: true` as its own choice.
 Resuming preserves the exact pending question or exercise. Skipping all
-instruction returns `start_completion_assessment` as the next action. Starting
-an assessment attempt remains outside this slice.
+instruction returns `start_completion_assessment` as the next action. The
+same completion workflow covers every mandatory objective even in that case.
+
+Confirm the saved assignment revision before assessment, unless no instruction
+remains. The current implementation prepares and resumes owned attempts, accepts
+final submissions, assigns review, and supports scoped verification and
+prerequisite unlocks. Technical retries reuse the original mutation and its
+request ID. The explicit retry, abandonment, issue reports, and replan routes
+remain separate implementation steps.
 
 The API resolves identity from a server-issued session, never from worker inputs
 or a learner ID in a request body. The local LibreChat integration uses the same

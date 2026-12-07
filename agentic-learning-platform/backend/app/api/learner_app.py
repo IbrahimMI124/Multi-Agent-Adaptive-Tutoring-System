@@ -9,23 +9,31 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 from pydantic import Field
 
+from ..agents.assessment.agent import AssessmentEngine
+from ..agents.assessment.schemas import Answer, Presentation, Scope
 from ..agents.planner.agent import Planner
 from ..agents.planner.schemas import Clarification, FamiliarityQuestion
 from ..agents.tutor.agent import Tutor
 from ..agents.tutor.schemas import Exercise, LearnerInput
 from ..contracts.common import Contract, Issue
 from ..contracts.events import TranscriptTurn
-from ..contracts.models import SourceReference
+from ..contracts.models import ObjectiveStatus, SourceReference
+from ..db.assessment_repository import AssessmentRepository
 from ..db.database import OrchestratorDatabase
 from ..db.repositories import CurriculumIssue, CurriculumRepository
 from ..db.study_repository import StudyRepository
+from ..orchestrator.assessment import AssessmentWorkflow
+from ..orchestrator.assessment_state import Attempt, StartSelection
 from ..orchestrator.familiarity import FamiliarityReply
 from ..orchestrator.orchestrator import Orchestrator, TeachingSession
 from ..orchestrator.study import CourseStudy
 from ..orchestrator.workflows import BuildSelection, CurriculumWorkflow, Preview, Roadmap
 from .users import LearnerSessions
 
-NextStudyAction = Literal["answer_exercise", "teach_turn", "respond_to_familiarity", "start_completion_assessment"]
+NextStudyAction = Literal[
+    "answer_exercise", "teach_turn", "respond_to_familiarity", "start_completion_assessment",
+    "start_verification", "resume_assessment", "course_complete",
+]
 
 
 class Mutation(Contract):
@@ -54,6 +62,66 @@ class TurnBody(Mutation, LearnerInput):
     pass
 
 
+class FinishBody(Mutation):
+    assignment_revision: int = Field(ge=1)
+
+
+class StartBody(Mutation, StartSelection):
+    pass
+
+
+class SubmitBody(Mutation):
+    answers: tuple[Answer, ...]
+
+
+class ObjectiveView(Contract):
+    objective_id: str
+    status: ObjectiveStatus
+    basis: str
+    item_count: int
+
+
+class AttemptView(Contract):
+    attempt_id: str
+    session_id: str
+    course_id: str
+    status: str
+    scope: Scope
+    presentation: Presentation | None
+    outcome: str | None
+    feedback: str | None
+    objective_evidence: tuple[ObjectiveView, ...]
+    review_objective_ids: tuple[str, ...]
+    course_complete: bool
+    issue: Issue | None
+    next_action: str
+
+
+def public_attempt(attempt: Attempt) -> AttemptView:
+    grade = attempt.result
+    if attempt.status == "open":
+        action = "submit_assessment"
+    elif attempt.status in ("preparing", "grading"):
+        action = "retry_saved_request" if attempt.issue else "resume_assessment"
+    elif attempt.course_complete:
+        action = "course_complete"
+    elif attempt.review_objective_ids:
+        action = "review"
+    else:
+        action = "resume_session"
+    return AttemptView(
+        attempt_id=attempt.id, session_id=attempt.session_id, course_id=attempt.course_id,
+        status=attempt.status, scope=attempt.scope,
+        presentation=attempt.prepared.presentation if attempt.prepared else None,
+        outcome=grade.outcome if grade else None, feedback=grade.feedback if grade else None,
+        objective_evidence=tuple(ObjectiveView(
+            objective_id=entry.objective_id, status=entry.status, basis=entry.basis, item_count=entry.item_count,
+        ) for entry in grade.objective_evidence) if grade else (),
+        review_objective_ids=attempt.review_objective_ids, course_complete=attempt.course_complete,
+        issue=attempt.issue, next_action=action,
+    )
+
+
 class StudyView(Contract):
     session_id: str
     curriculum_version: int
@@ -68,6 +136,8 @@ class StudyView(Contract):
     familiarity_question: FamiliarityQuestion | None
     familiarity_note: str | None
     skipped_instruction_objective_ids: tuple[str, ...]
+    active_attempt_id: str | None
+    course_complete: bool
     next_action: NextStudyAction
 
 
@@ -84,11 +154,15 @@ def next_study_action(exercise: Exercise | None) -> NextStudyAction:
     return "answer_exercise" if exercise is not None else "teach_turn"
 
 
-def public_study(state: TeachingSession) -> StudyView:
-    if state.familiarity_question is not None:
+def public_study(state: TeachingSession, active_attempt_id: str | None = None) -> StudyView:
+    if active_attempt_id is not None:
+        next_action = "resume_assessment"
+    elif state.course_complete:
+        next_action = "course_complete"
+    elif state.familiarity_question is not None:
         next_action = "respond_to_familiarity"
-    elif state.objective is None:
-        next_action = "start_completion_assessment"
+    elif state.ready_for_assessment or state.objective is None:
+        next_action = "start_verification" if state.remediation else "start_completion_assessment"
     else:
         next_action = next_study_action(state.pending_exercise)
     return StudyView(
@@ -99,12 +173,14 @@ def public_study(state: TeachingSession) -> StudyView:
         strategy_version=state.strategy.version, recent_turns=state.context.transcript[-8:],
         pending_exercise=state.pending_exercise, familiarity_question=state.familiarity_question,
         familiarity_note=state.familiarity_note,
-        skipped_instruction_objective_ids=state.skipped_instruction_objective_ids, next_action=next_action,
+        skipped_instruction_objective_ids=state.skipped_instruction_objective_ids,
+        active_attempt_id=active_attempt_id, course_complete=state.course_complete, next_action=next_action,
     )
 
 
 def create_learner_app(
     database: OrchestratorDatabase, accounts: Mapping[str, str], planner: Planner, tutor: Tutor,
+    assessment_engine: AssessmentEngine,
 ) -> FastAPI:
     app = FastAPI(title="Adaptive Tutoring learner API")
     sessions = LearnerSessions(database, accounts)
@@ -114,6 +190,11 @@ def create_learner_app(
     store = StudyRepository(operations)
     study = CourseStudy(store, planner)
     teaching = Orchestrator(store, tutor)
+    assessment = AssessmentWorkflow(AssessmentRepository(operations), assessment_engine)
+
+    def study_view(learner_id: str, state: TeachingSession) -> StudyView:
+        return public_study(state, store.pending_attempt(learner_id, state))
+
     learner = Depends(sessions.require_learner)
 
     @app.middleware("http")
@@ -159,18 +240,18 @@ def create_learner_app(
 
     @app.post("/curricula/{version}/courses/{course_id}/sessions")
     def enter(version: int, course_id: str, body: EntryBody, learner_id: str = learner) -> StudyView:
-        return public_study(study.open_course(
+        return study_view(learner_id, study.open_course(
             learner_id, body.request_id, version, course_id, start_as_planned=body.start_as_planned,
         ))
 
     @app.get("/sessions/{session_id}")
     def resume(session_id: str, learner_id: str = learner) -> StudyView:
-        return public_study(study.resume_session(learner_id, session_id))
+        return study_view(learner_id, study.resume_session(learner_id, session_id))
 
     @app.post("/sessions/{session_id}/familiarity")
     def familiarity(session_id: str, body: FamiliarityBody, learner_id: str = learner) -> StudyView:
         reply = FamiliarityReply.model_validate(body.model_dump(exclude={"request_id"}))
-        return public_study(study.respond_to_familiarity(learner_id, session_id, body.request_id, reply))
+        return study_view(learner_id, study.respond_to_familiarity(learner_id, session_id, body.request_id, reply))
 
     @app.post("/sessions/{session_id}/turns")
     def turn(session_id: str, body: TurnBody, learner_id: str = learner) -> TurnView:
@@ -187,5 +268,24 @@ def create_learner_app(
             source_references=output.source_references, pending_exercise=output.pending_exercise,
             next_action=next_study_action(output.pending_exercise),
         )
+
+    @app.post("/sessions/{session_id}/finish-study")
+    def finish(session_id: str, body: FinishBody, learner_id: str = learner) -> StudyView:
+        return study_view(learner_id, assessment.finish_study(
+            learner_id, body.request_id, session_id, body.assignment_revision,
+        ))
+
+    @app.post("/sessions/{session_id}/assessments")
+    def start(session_id: str, body: StartBody, learner_id: str = learner) -> AttemptView:
+        selection = StartSelection(purpose=body.purpose, objective_ids=body.objective_ids)
+        return public_attempt(assessment.start(learner_id, body.request_id, session_id, selection))
+
+    @app.get("/attempts/{attempt_id}")
+    def get_attempt(attempt_id: str, learner_id: str = learner) -> AttemptView:
+        return public_attempt(assessment.get(learner_id, attempt_id))
+
+    @app.post("/attempts/{attempt_id}/submission")
+    def submit(attempt_id: str, body: SubmitBody, learner_id: str = learner) -> AttemptView:
+        return public_attempt(assessment.submit(learner_id, body.request_id, attempt_id, body.answers))
 
     return app

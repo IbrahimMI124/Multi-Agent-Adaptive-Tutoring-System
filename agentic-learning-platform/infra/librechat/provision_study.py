@@ -24,7 +24,14 @@ INSTRUCTIONS = (
     "Use respond_to_familiarity only with the actual learner answer and the exact question ID, or with "
     "continue_as_planned=true if the learner chooses to stop the check. Use the answer verbatim. "
     "Any skipped instruction still counts in the full completion assessment. If next_action is "
-    "start_completion_assessment, explain that as the next step and that starting attempts is not available here. "
+    "start_completion_assessment, offer the normal assessment. When the learner says study or review is "
+    "finished, call finish_study with the saved assignment revision. If the next action is start_verification, "
+    "start a post_remediation_verification only when asked. Use targeted_check during study only when the outcome "
+    "can change a specific study decision, with assigned mandatory objective IDs. It cannot clear the course. "
+    "For an active attempt, use get_attempt to restore the "
+    "exact questions. Submit only after the learner explicitly asks to finalize. Pass one answer or an explicit "
+    "blank per saved item, with only the learner's own working. Never offer answers or invent completion. "
+    "Use the saved grade to explain any review assignment or ask to read the updated roadmap. "
     "For a new teaching turn use kind=start only once the familiarity choice is resolved. "
     "Only submit an exercise answer if the learner gave one, using the exact pending exercise ID. "
     "If the learner asks to resume study and does not know the session ID, read curriculum version 1 "
@@ -33,7 +40,7 @@ INSTRUCTIONS = (
     "Show the real pending exercise from the current tool result. An access denial ends that attempt only. "
     "When the learner asks again, including after credentials are refreshed, make a fresh tool call instead "
     "of repeating an earlier denial from chat history. If the fresh call returns 401, explain that the "
-    "study credential needs refreshing. Assessment attempts are outside this agent's workflow."
+    "study credential needs refreshing."
 )
 
 

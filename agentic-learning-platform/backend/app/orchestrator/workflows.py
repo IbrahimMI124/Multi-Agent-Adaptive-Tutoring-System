@@ -33,6 +33,7 @@ class CourseAvailability(Contract):
     course: Course
     available: bool
     blocked_by: tuple[str, ...]
+    complete: bool = False
 
 
 class Roadmap(Contract):
@@ -41,11 +42,14 @@ class Roadmap(Contract):
     next_action: str = "open_course"
 
 
-def prerequisite_blockers(curriculum: PublishedCurriculum) -> dict[str, tuple[str, ...]]:
-    """All direct predecessors remain outstanding until assessment records exist."""
+def prerequisite_blockers(
+    curriculum: PublishedCurriculum, completed: frozenset[str] = frozenset(),
+) -> dict[str, tuple[str, ...]]:
+    """List outstanding direct predecessors from this learner's versioned clearance."""
     predecessors: dict[str, dict[str, None]] = {course.id: {} for course in curriculum.proposal.courses}
     for edge in curriculum.proposal.prerequisites:
-        predecessors[edge.downstream_course_id][edge.upstream_course_id] = None
+        if edge.upstream_course_id not in completed:
+            predecessors[edge.downstream_course_id][edge.upstream_course_id] = None
     return {course_id: tuple(blocked_by) for course_id, blocked_by in predecessors.items()}
 
 
@@ -106,10 +110,11 @@ class CurriculumWorkflow:
 
     def get_curriculum(self, learner_id: str, version: int) -> Roadmap:
         curriculum = self.repository.get(learner_id, version)
-        predecessors = prerequisite_blockers(curriculum)
+        completed = self.repository.completions(learner_id, version)
+        predecessors = prerequisite_blockers(curriculum, completed)
         return Roadmap(curriculum=curriculum, courses=tuple(
             CourseAvailability(course=course, available=not predecessors[course.id],
-                               blocked_by=predecessors[course.id])
+                               blocked_by=predecessors[course.id], complete=course.id in completed)
             for course in curriculum.proposal.courses
         ))
 

@@ -32,11 +32,11 @@ class CourseStudy:
         if not learner_id.strip() or not request_id.strip() or not course_id.strip():
             raise CurriculumIssue(Issue(code="missing_input", reason="Learner, request, and course are required"))
 
-        def initial_state(curriculum: PublishedCurriculum) -> TeachingSession:
+        def initial_state(curriculum: PublishedCurriculum, completed: frozenset[str]) -> TeachingSession:
             course = next((course for course in curriculum.proposal.courses if course.id == course_id), None)
             if course is None:
                 raise CurriculumIssue(Issue(code="invalid_reference", reason="Course is unavailable"))
-            blockers = prerequisite_blockers(curriculum)[course_id]
+            blockers = prerequisite_blockers(curriculum, completed)[course_id]
             if blockers:
                 raise CurriculumIssue(Issue(
                     code="conflict", reason="Complete the prerequisite courses before opening this course",
@@ -52,6 +52,7 @@ class CourseStudy:
                     session_id=str(uuid4()), curriculum_version=curriculum.version, course_id=course_id,
                 ),
                 objective=mandatory[0], assignment=(assignment,), assignment_revision=1, strategy=GUIDED_PRACTICE,
+                course_complete=course_id in completed,
             )
 
         if start_as_planned:
@@ -69,7 +70,7 @@ class CourseStudy:
             raise CurriculumIssue(Issue(code="missing_input", reason="Learner, session, and request are required"))
         claim = self.repository.reserve_familiarity(learner_id, session_id, request_id, reply.model_dump())
         if claim.result_json is not None:
-            return self.repository.read_familiarity_result(claim.result_json)
+            return self.repository.read_study_update(claim.result_json)
         expected = TeachingSession.model_validate_json(claim.worker_request_json)
         question = expected.familiarity_question
         if question is None:

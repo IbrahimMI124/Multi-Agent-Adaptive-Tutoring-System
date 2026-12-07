@@ -57,7 +57,7 @@ class StudyRepository:
 
     def open(
         self, learner_id: str, request_id: str, version: int, course_id: str,
-        build: Callable[[PublishedCurriculum], TeachingSession],
+        build: Callable[[PublishedCurriculum, frozenset[str]], TeachingSession],
         check_familiarity: Callable[[TeachingSession], TeachingSession] | None = None,
     ) -> TeachingSession:
         def new_session(db: sqlite3.Connection) -> str:
@@ -65,7 +65,7 @@ class StudyRepository:
             curriculum = PublishedCurriculum(
                 version=version, proposal=CurriculumProposal.model_validate_json(row["proposal_json"]),
             )
-            return build(curriculum).model_dump_json()
+            return build(curriculum, self.operations.completed_courses(db, learner_id, version)).model_dump_json()
 
         # Keep the original fingerprint for existing start-as-planned requests.
         inputs = (version, course_id) if check_familiarity is None else (version, course_id, False)
@@ -144,15 +144,30 @@ class StudyRepository:
 
         saved = self.operations.apply(claim, accept)
         assert saved is not None
-        return self.read_familiarity_result(saved)
+        return self.read_study_update(saved)
 
     @staticmethod
-    def read_familiarity_result(saved: str) -> TeachingSession:
+    def read_study_update(saved: str) -> TeachingSession:
         outcome = StudyUpdate.model_validate_json(saved)
         if outcome.issue is not None:
             raise CurriculumIssue(outcome.issue)
         assert outcome.session is not None
         return outcome.session
+
+    @staticmethod
+    def active_attempt(db: sqlite3.Connection, learner_id: str, version: int) -> sqlite3.Row | None:
+        return db.execute(
+            "SELECT attempt_id, session_id, state FROM assessment_attempts "
+            "WHERE learner_id = ? AND version = ? AND state IN ('preparing', 'open', 'grading')",
+            (learner_id, version),
+        ).fetchone()
+
+    def pending_attempt(self, learner_id: str, session: TeachingSession) -> str | None:
+        with self.operations.database.transaction() as db:
+            active = self.active_attempt(db, learner_id, session.context.curriculum_version)
+            if active is not None and active["session_id"] == session.context.session_id:
+                return active["attempt_id"]
+        return None
 
     def reserve_turn(
         self, learner_id: str, session_id: str, request_id: str, learner_input: LearnerInput,
@@ -161,6 +176,8 @@ class StudyRepository:
         def new_request(db: sqlite3.Connection) -> str:
             session = self._get_session(db, learner_id, session_id)
             self._active_curriculum(db, learner_id, session.context.curriculum_version)
+            if self.active_attempt(db, learner_id, session.context.curriculum_version):
+                raise CurriculumIssue(Issue(code="conflict", reason="Finish or close the active assessment before tutoring"))
             if session.familiarity_question is not None:
                 raise CurriculumIssue(Issue(code="conflict", reason="Answer or skip the pending familiarity question first"))
             if session.objective is None:
@@ -188,7 +205,8 @@ class StudyRepository:
         operation = Operation(learner_id, request.request_id, "", claim.token)
 
         def accept(db: sqlite3.Connection) -> str | None:
-            if self._get_session(db, learner_id, session_id) != claim.session:
+            if (self._get_session(db, learner_id, session_id) != claim.session
+                    or self.active_attempt(db, learner_id, claim.session.context.curriculum_version)):
                 issue = Issue(code="conflict", reason="The session changed while the Tutor was working")
                 return TeachResult(
                     request_id=request.request_id, action=request.action, references=request.references, issue=issue,

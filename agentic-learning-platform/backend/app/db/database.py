@@ -43,6 +43,40 @@ CREATE TABLE IF NOT EXISTS study_sessions (
     FOREIGN KEY (learner_id, version) REFERENCES curricula (learner_id, version)
 );
 
+CREATE TABLE IF NOT EXISTS assessment_series (
+    learner_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    course_id TEXT NOT NULL,
+    series_json TEXT NOT NULL,
+    PRIMARY KEY (learner_id, version, course_id),
+    FOREIGN KEY (learner_id, version) REFERENCES curricula (learner_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS assessment_attempts (
+    learner_id TEXT NOT NULL,
+    attempt_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    course_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    attempt_json TEXT NOT NULL,
+    PRIMARY KEY (learner_id, attempt_id),
+    FOREIGN KEY (learner_id, version) REFERENCES curricula (learner_id, version),
+    FOREIGN KEY (learner_id, session_id) REFERENCES study_sessions (learner_id, session_id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_assessment
+ON assessment_attempts (learner_id, version)
+WHERE state IN ('preparing', 'open', 'grading');
+
+CREATE TABLE IF NOT EXISTS course_completions (
+    learner_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    course_id TEXT NOT NULL,
+    PRIMARY KEY (learner_id, version, course_id),
+    FOREIGN KEY (learner_id, version) REFERENCES curricula (learner_id, version)
+);
+
 CREATE TABLE IF NOT EXISTS curriculum_operations (
     learner_id TEXT NOT NULL,
     request_id TEXT NOT NULL,

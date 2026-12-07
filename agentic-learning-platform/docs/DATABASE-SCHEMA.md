@@ -54,3 +54,11 @@ questions already issued, and any skipped instruction objectives. An accepted
 answer adds self-report evidence and updates the question and assignment under
 the same reserved operation, so it cannot be applied twice. Familiarity never
 writes completion evidence or changes the course prerequisites.
+
+The assessment slice adds an owned attempt record with a public presentation,
+private grading snapshot, and frozen submission. A partial unique index
+restricts active attempts to one per learner and curriculum version. The
+versioned completion series preserves its frozen policy and demonstrated
+objectives. An accepted grade, updated learner context, review assignment,
+and any eligible course completion commit together. The roadmap and course
+entry read the scoped completion rows.

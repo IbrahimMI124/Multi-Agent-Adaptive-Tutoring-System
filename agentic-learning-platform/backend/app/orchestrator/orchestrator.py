@@ -31,6 +31,8 @@ class TeachingSession(Contract):
     familiarity_question_ids: tuple[str, ...] = Field(default=(), max_length=2)
     skipped_instruction_objective_ids: tuple[str, ...] = ()
     familiarity_note: str | None = None
+    ready_for_assessment: bool = False
+    course_complete: bool = False
 
     @model_validator(mode="after")
     def active_assignment(self):
