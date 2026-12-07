@@ -85,12 +85,42 @@ def test_unauthenticated_and_cross_origin_mutations_are_rejected_and_logout_revo
         assert action.post("/goal-previews", json=payload, headers=binding).status_code == 401
 
 
-def test_expired_session_and_unimplemented_familiarity_path(api):
+def test_expired_session_and_required_entry_choice(api):
     app, db = api
     with TestClient(app) as learner:
         sign_in(learner, "learner_a")
         entry = "/curricula/1/courses/interface_contracts/sessions"
-        assert learner.post(entry, json={"request_id": "enter", "start_as_planned": False}).status_code == 422
+        assert learner.post(entry, json={"request_id": "enter"}).status_code == 422
         with db.transaction(write=True) as sql:
             sql.execute("UPDATE learner_sessions SET expires_at = 0")
         assert learner.get("/curricula/1").status_code == 401
+
+
+def test_familiarity_is_owned_and_all_skipped_points_to_completion_without_unlock(api):
+    app, _ = api
+    with TestClient(app) as a, TestClient(app) as b:
+        sign_in(a, "learner_a")
+        sign_in(b, "learner_b")
+        preview = a.post("/goal-previews", json={"request_id": "preview", "goal": "Software architecture"}).json()
+        assert a.post("/curricula", json={"request_id":"publish", "preview_id":preview["preview_id"]}).status_code == 200
+        entry = a.post("/curricula/1/courses/interface_contracts/sessions",
+                       json={"request_id": "enter", "start_as_planned": False})
+        assert entry.status_code == 200, entry.text
+        state = entry.json()
+        assert state["next_action"] == "respond_to_familiarity"
+        sid = state["session_id"]
+        question = state["familiarity_question"]
+        path = f"/sessions/{sid}/familiarity"
+        answer = {"request_id": "answer", "question_id": question["id"], "answer": "both"}
+        assert b.post(path, json=answer).status_code == 404
+        assert a.get(f"/sessions/{sid}").json()["familiarity_question"] == question
+        result = a.post(path, json=answer)
+        assert result.status_code == 200, result.text
+        result = result.json()
+        assert result["objective_id"] is None and result["assignment_objective_ids"] == []
+        assert result["skipped_instruction_objective_ids"] == ["spec_parts", "abstraction"]
+        assert result["next_action"] == "start_completion_assessment"
+        assert a.post(f"/sessions/{sid}/turns", json={"request_id":"teach", "kind":"start"}).status_code == 409
+        courses = a.get("/curricula/1").json()["courses"]
+        assert courses[1]["available"] is False
+        assert set(courses[0]["course"]["objectives"][i]["id"] for i in (0, 1)) == set(result["skipped_instruction_objective_ids"])

@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import Field
 
 from ..agents.planner.agent import Planner
-from ..agents.planner.schemas import Clarification
+from ..agents.planner.schemas import Clarification, FamiliarityQuestion
 from ..agents.tutor.agent import Tutor
 from ..agents.tutor.schemas import Exercise, LearnerInput
 from ..contracts.common import Contract, Issue
@@ -19,12 +19,13 @@ from ..contracts.models import SourceReference
 from ..db.database import OrchestratorDatabase
 from ..db.repositories import CurriculumIssue, CurriculumRepository
 from ..db.study_repository import StudyRepository
+from ..orchestrator.familiarity import FamiliarityReply
 from ..orchestrator.orchestrator import Orchestrator, TeachingSession
 from ..orchestrator.study import CourseStudy
 from ..orchestrator.workflows import BuildSelection, CurriculumWorkflow, Preview, Roadmap
 from .users import LearnerSessions
 
-NextStudyAction = Literal["answer_exercise", "teach_turn"]
+NextStudyAction = Literal["answer_exercise", "teach_turn", "respond_to_familiarity", "start_completion_assessment"]
 
 
 class Mutation(Contract):
@@ -42,7 +43,11 @@ class BuildBody(Mutation):
 
 
 class EntryBody(Mutation):
-    start_as_planned: Literal[True]
+    start_as_planned: bool
+
+
+class FamiliarityBody(Mutation, FamiliarityReply):
+    pass
 
 
 class TurnBody(Mutation, LearnerInput):
@@ -53,13 +58,16 @@ class StudyView(Contract):
     session_id: str
     curriculum_version: int
     course_id: str
-    objective_id: str
+    objective_id: str | None
     assignment_objective_ids: tuple[str, ...]
     assignment_revision: int
     strategy_id: str
     strategy_version: int
     recent_turns: tuple[TranscriptTurn, ...]
     pending_exercise: Exercise | None
+    familiarity_question: FamiliarityQuestion | None
+    familiarity_note: str | None
+    skipped_instruction_objective_ids: tuple[str, ...]
     next_action: NextStudyAction
 
 
@@ -77,13 +85,21 @@ def next_study_action(exercise: Exercise | None) -> NextStudyAction:
 
 
 def public_study(state: TeachingSession) -> StudyView:
+    if state.familiarity_question is not None:
+        next_action = "respond_to_familiarity"
+    elif state.objective is None:
+        next_action = "start_completion_assessment"
+    else:
+        next_action = next_study_action(state.pending_exercise)
     return StudyView(
         session_id=state.context.session_id, curriculum_version=state.context.curriculum_version,
-        course_id=state.context.course_id, objective_id=state.objective.id,
+        course_id=state.context.course_id, objective_id=state.objective.id if state.objective else None,
         assignment_objective_ids=tuple(oid for item in state.assignment for oid in item.objective_ids),
         assignment_revision=state.assignment_revision, strategy_id=state.strategy.id,
         strategy_version=state.strategy.version, recent_turns=state.context.transcript[-8:],
-        pending_exercise=state.pending_exercise, next_action=next_study_action(state.pending_exercise),
+        pending_exercise=state.pending_exercise, familiarity_question=state.familiarity_question,
+        familiarity_note=state.familiarity_note,
+        skipped_instruction_objective_ids=state.skipped_instruction_objective_ids, next_action=next_action,
     )
 
 
@@ -96,7 +112,7 @@ def create_learner_app(
     operations = CurriculumRepository(database)
     curriculum = CurriculumWorkflow(operations, planner)
     store = StudyRepository(operations)
-    study = CourseStudy(store)
+    study = CourseStudy(store, planner)
     teaching = Orchestrator(store, tutor)
     learner = Depends(sessions.require_learner)
 
@@ -143,11 +159,18 @@ def create_learner_app(
 
     @app.post("/curricula/{version}/courses/{course_id}/sessions")
     def enter(version: int, course_id: str, body: EntryBody, learner_id: str = learner) -> StudyView:
-        return public_study(study.open_course(learner_id, body.request_id, version, course_id))
+        return public_study(study.open_course(
+            learner_id, body.request_id, version, course_id, start_as_planned=body.start_as_planned,
+        ))
 
     @app.get("/sessions/{session_id}")
     def resume(session_id: str, learner_id: str = learner) -> StudyView:
         return public_study(study.resume_session(learner_id, session_id))
+
+    @app.post("/sessions/{session_id}/familiarity")
+    def familiarity(session_id: str, body: FamiliarityBody, learner_id: str = learner) -> StudyView:
+        reply = FamiliarityReply.model_validate(body.model_dump(exclude={"request_id"}))
+        return public_study(study.respond_to_familiarity(learner_id, session_id, body.request_id, reply))
 
     @app.post("/sessions/{session_id}/turns")
     def turn(session_id: str, body: TurnBody, learner_id: str = learner) -> TurnView:

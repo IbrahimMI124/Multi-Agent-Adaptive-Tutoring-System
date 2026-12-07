@@ -22,10 +22,15 @@ class WorkbenchTutor:
         elif turn.context.evidence and turn.context.evidence[-1].assistance == "hinted":
             reply = "Try a new example independently before asking for another hint."
         else:
-            reply = "Try this practice exercise. Hint: separate the caller's obligations from the guarantee."
+            if objective_id == "abstraction":
+                reply = "Try this practice exercise. Hint: distinguish the public contract from internal details."
+                prompt = "What can callers rely on when the implementation behind an interface changes?"
+            else:
+                reply = "Try this practice exercise. Hint: separate the caller's obligations from the guarantee."
+                prompt = "Who must satisfy the condition before the call?"
             pending = Exercise(
                 id=f"{request.references.turn_id}-exercise", objective_id=objective_id,
-                prompt="Who must satisfy the condition before the call?", assistance_history=("hinted",),
+                prompt=prompt, assistance_history=("hinted",),
             )
         return TeachResult(
             request_id=request.request_id, action=request.action, references=request.references,

@@ -5,10 +5,11 @@ from dataclasses import dataclass
 from typing import Protocol
 from uuid import uuid4
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ..agents.learning_context.agent import append_turn, tutor_snapshot
 from ..agents.learning_context.schemas import ContextRecord
+from ..agents.planner.schemas import FamiliarityQuestion
 from ..agents.tutor.agent import Tutor
 from ..agents.tutor.schemas import (
     Exercise, LearnerInput, Remediation, Strategy, TeachInput, TeachOutput, TeachRequest, TeachResult,
@@ -20,12 +21,22 @@ from ..contracts.models import Objective, StudyRecommendation
 
 class TeachingSession(Contract):
     context: ContextRecord
-    objective: Objective
-    assignment: tuple[StudyRecommendation, ...] = Field(min_length=1)
+    objective: Objective | None
+    assignment: tuple[StudyRecommendation, ...]
     assignment_revision: int = Field(ge=1)
     strategy: Strategy
     pending_exercise: Exercise | None = None
     remediation: Remediation | None = None
+    familiarity_question: FamiliarityQuestion | None = None
+    familiarity_question_ids: tuple[str, ...] = Field(default=(), max_length=2)
+    skipped_instruction_objective_ids: tuple[str, ...] = ()
+    familiarity_note: str | None = None
+
+    @model_validator(mode="after")
+    def active_assignment(self):
+        if (self.objective is None) != (not self.assignment):
+            raise ValueError("An active objective requires a saved study assignment")
+        return self
 
 
 @dataclass(frozen=True)
@@ -69,7 +80,7 @@ class Orchestrator:
                 raise ValueError("Exercise answer does not match the pending exercise")
             objective = session.objective
             course_id = session.context.course_id
-            if objective.course_id != course_id or not any(
+            if objective is None or objective.course_id != course_id or not any(
                 assignment.course_id == course_id
                 and objective.id in assignment.objective_ids
                 and assignment.action in ("study", "review")
@@ -118,7 +129,7 @@ class Orchestrator:
             return self.store.finish_turn(learner_id, claim, result)
         output = result.output
         assert output is not None
-        objective_id = session.objective.id
+        objective_id = request.payload.objective.id
         turn_id = request.references.turn_id
         assert turn_id is not None
 

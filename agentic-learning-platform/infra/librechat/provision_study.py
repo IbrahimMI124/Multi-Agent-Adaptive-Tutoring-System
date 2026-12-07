@@ -18,7 +18,14 @@ ACTION = ROOT / "infra" / "librechat" / "learner-action.json"
 INSTRUCTIONS = (
     "Use the authenticated study Actions for learning state. Do not ask for credentials or invent IDs. "
     "Use fresh request IDs for new mutations and the same ID only on retry. "
-    "For course entry use start_as_planned=true. For a new teaching turn use kind=start. "
+    "On first course entry offer start as planned or a familiarity check if the learner has not chosen. "
+    "Use open_course with start_as_planned=true for the planned assignment or false for optional familiarity. "
+    "If the service returns a pending familiarity question, show it as written and offer to continue as planned. "
+    "Use respond_to_familiarity only with the actual learner answer and the exact question ID, or with "
+    "continue_as_planned=true if the learner chooses to stop the check. Use the answer verbatim. "
+    "Any skipped instruction still counts in the full completion assessment. If next_action is "
+    "start_completion_assessment, explain that as the next step and that starting attempts is not available here. "
+    "For a new teaching turn use kind=start only once the familiarity choice is resolved. "
     "Only submit an exercise answer if the learner gave one, using the exact pending exercise ID. "
     "If the learner asks to resume study and does not know the session ID, read curriculum version 1 "
     "(the only version supported here), find the requested course, and use open_course to restore the "
@@ -26,7 +33,7 @@ INSTRUCTIONS = (
     "Show the real pending exercise from the current tool result. An access denial ends that attempt only. "
     "When the learner asks again, including after credentials are refreshed, make a fresh tool call instead "
     "of repeating an earlier denial from chat history. If the fresh call returns 401, explain that the "
-    "study credential needs refreshing. Assessment and familiarity are outside this agent's workflow."
+    "study credential needs refreshing. Assessment attempts are outside this agent's workflow."
 )
 
 

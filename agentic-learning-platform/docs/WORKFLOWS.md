@@ -49,10 +49,15 @@ Use bounded inline worker calls for v1. Give each in-flight reservation a deadli
 ## Implemented authenticated slice
 
 The separate learner API runs the routes for goal preview, publication,
-roadmap, course entry, teaching, and resume. The only entry choice currently
-served is explicit `start_as_planned: true`. It resolves identity from a
-server-issued session, never from worker inputs or a learner ID in a request
-body. The local LibreChat integration uses the same session credential as a
-server-side Action bearer for each private agent. See the
-[workbench guide](../infra/librechat/README.md#authenticated-study). The
-other workflow operations in the table remain work for later slices.
+roadmap, course entry, familiarity, teaching, and resume. New entry accepts
+`start_as_planned: true` for the normal assignment or `false` for optional
+familiarity. If a question is pending, answer with its `question_id` and the
+learner's answer, or send `continue_as_planned: true` as its own choice.
+Resuming preserves the exact pending question or exercise. Skipping all
+instruction returns `start_completion_assessment` as the next action. Starting
+an assessment attempt remains outside this slice.
+
+The API resolves identity from a server-issued session, never from worker inputs
+or a learner ID in a request body. The local LibreChat integration uses the same
+session credential as a server-side Action bearer for each private agent. See
+the [workbench guide](../infra/librechat/README.md#authenticated-study).

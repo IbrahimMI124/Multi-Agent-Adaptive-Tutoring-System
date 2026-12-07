@@ -48,3 +48,9 @@ The authenticated HTTP slice stores a hash of each opaque learner session token,
 its learner ID, and its expiration. Logout deletes the session row. The local
 seed file supplies account credentials to the runtime; raw session tokens and
 learner passwords are not written to the SQLite database.
+
+The study session also stores the pending familiarity question, the IDs of
+questions already issued, and any skipped instruction objectives. An accepted
+answer adds self-report evidence and updates the question and assignment under
+the same reserved operation, so it cannot be applied twice. Familiarity never
+writes completion evidence or changes the course prerequisites.

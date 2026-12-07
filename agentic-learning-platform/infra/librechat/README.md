@@ -45,6 +45,15 @@ Ask it to resume the session and compare the exercise ID and prompt. If a route
 was already published, start with **Read curriculum version 1**. The original
 demo's data and agent are separate from this authenticated workflow.
 
+For a first-time course entry, you can ask for the optional familiarity check
+instead of starting as planned. With the deterministic Planner, answer the
+first question with **preconditions**, **abstraction**, **both**, or **neither**.
+An unclear reply can produce one focused question. You can stop the check and
+continue as planned at either prompt. Existing sessions resume the activity
+already saved. Familiarity can skip instruction without clearing a course.
+The authenticated demo can report that the normal completion assessment is
+next. The assessment attempt itself is a later slice.
+
 You can also sign in directly via `POST /auth/session` with the matching
 username and password from `.local/learner-accounts.json`. The API uses a
 revocable, expiring cookie. The API also accepts the session token in a bearer header for server clients

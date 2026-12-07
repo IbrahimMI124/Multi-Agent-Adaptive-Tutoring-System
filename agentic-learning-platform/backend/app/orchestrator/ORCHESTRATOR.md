@@ -27,8 +27,8 @@ from the implementation directory with the development requirements installed.
 [CourseStudy](study.py) implements the explicit start-as-planned choice for an
 available course in the active curriculum. It saves one session per learner,
 version, and course with the mandatory objectives in syllabus order, the first
-active objective, and the versioned guided-practice strategy. The separate
-Planner familiarity conversation is still to be wired.
+active objective, and the versioned guided-practice strategy. For a new session, the learner can instead opt in to the optional
+Planner familiarity conversation.
 
 Use [StudyRepository](../db/study_repository.py) both for entry and resume and
 as the Tutor Orchestrator's turn store. A fresh re-entry or resume reads the
@@ -48,4 +48,20 @@ server-side session and projects only the learner-facing study data. The seeded
 [workbench](../workbench.py) supplies deterministic Planner and Tutor adapters.
 The [LibreChat setup guide](../../../infra/librechat/README.md) describes how to
 provision each learner's private agent and test the actual Action calls. The API
-does not offer familiarity, assessment, progression updates, or replan.
+also lets learners answer the saved familiarity question or continue as planned.
+Assessment attempts, progression updates, and replan are separate slices.
+
+## Implemented optional familiarity
+
+[Familiarity](familiarity.py) accepts one initial prompt and at most one focused
+follow-up. The Orchestrator stores the exact question and counts the prompts
+already issued. It records each accepted answer as self-reported evidence for the
+question's objectives. It accepts only scoped skip recommendations that cite
+evidence for each affected objective. Uncertain objectives remain assigned.
+If the Planner fails or returns an invalid question, use the planned assignment.
+
+Familiarity affects only instruction. If all required instruction is skipped,
+the session's next action is the normal completion assessment, with the same
+mandatory scope. This slice does not create an attempt or clear a prerequisite.
+The offline [familiarity tests](../../../tests/test_familiarity.py) cover
+restart recovery, prompt budget, stale answers, and skip behavior.

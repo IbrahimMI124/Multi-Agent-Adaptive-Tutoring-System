@@ -118,8 +118,8 @@
     "/curricula/{version}/courses/{course_id}/sessions": {
       "post": {
         "operationId": "open_course",
-        "summary": "Open a course and start as planned",
-        "description": "Return the current session or start a new one. Pass start_as_planned as true.",
+        "summary": "Open or resume a course",
+        "description": "For a new course, true starts as planned and false asks an optional familiarity question. Existing sessions resume their current activity.",
         "responses": {
           "200": {
             "description": "Learner-visible result"
@@ -157,7 +157,7 @@
                   },
                   "start_as_planned": {
                     "type": "boolean",
-                    "description": "Always true for this slice."
+                    "description": "Use true if the learner chooses the planned assignment, false if they choose a familiarity check."
                   }
                 },
                 "required": [
@@ -174,7 +174,7 @@
       "get": {
         "operationId": "resume_session",
         "summary": "Resume a saved study session",
-        "description": "Return the current assignment, transcript and exact saved exercise.",
+        "description": "Return the current assignment and exact pending familiarity question or exercise.",
         "responses": {
           "200": {
             "description": "Learner-visible result"
@@ -191,6 +191,60 @@
             }
           }
         ]
+      }
+    },
+    "/sessions/{session_id}/familiarity": {
+      "post": {
+        "operationId": "respond_to_familiarity",
+        "summary": "Answer or skip the saved familiarity question",
+        "description": "With the exact saved question ID and raw learner answer, continue to a follow-up or planned study. To stop the check, pass continue_as_planned=true without a question ID or answer.",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Saved session ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current saved familiarity question or study assignment"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Reuse only on retry."
+                  },
+                  "question_id": {
+                    "type": "string",
+                    "description": "ID shown in the pending familiarity question. Omit when continuing as planned."
+                  },
+                  "answer": {
+                    "type": "string",
+                    "description": "Verbatim learner answer. Leave omitted when continuing as planned."
+                  },
+                  "continue_as_planned": {
+                    "type": "boolean",
+                    "description": "Set true only if the learner chooses to end familiarity and use the planned assignment."
+                  }
+                },
+                "required": [
+                  "request_id"
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "/sessions/{session_id}/turns": {

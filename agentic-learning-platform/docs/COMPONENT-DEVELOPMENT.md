@@ -21,6 +21,7 @@ The component tests use synthetic inputs and deterministic substitutes. After de
 | Orchestrator, tutoring | [Teaching turn and repository boundary](../backend/app/orchestrator/orchestrator.py) | `test_orchestrator.py` |
 | Orchestrator, curriculum | [Goal preview, publication, and roadmap](../backend/app/orchestrator/workflows.py) | `test_curriculum_workflow.py` |
 | Orchestrator, study | [Course entry and resume](../backend/app/orchestrator/study.py) | `test_course_study.py` |
+| Orchestrator, familiarity | [Familiarity decisions and evidence](../backend/app/orchestrator/familiarity.py) | `test_familiarity.py` |
 | Teaching Library | [Library lookup boundary](../backend/app/services/knowledge_service.py) | `test_teaching_library.py` |
 | Authenticated learner API | [Learner routes and views](../backend/app/api/learner_app.py) | `test_learner_api.py` |
 | Original learner API demo | [FastAPI routes](../backend/app/main.py) | `test_workbench_flow.py` |
@@ -40,5 +41,5 @@ The component harness and the [LibreChat demo](../infra/librechat/README.md) are
 
 The study integration tests connect the Tutor harness to a SQLite repository,
 publish a fixture curriculum, and resume from a reopened database. They exercise
-the start-as-planned choice while the optional familiarity dialogue stays open
-for implementation.
+the start-as-planned choice. Separate familiarity tests verify saved questions,
+the two-prompt budget, scoped skips, and conservative fallback.
