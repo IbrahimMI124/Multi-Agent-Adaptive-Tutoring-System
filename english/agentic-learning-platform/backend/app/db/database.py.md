@@ -14,3 +14,5 @@ Each transaction opens its own connection to the same file. Foreign keys are che
 The database layer supplies storage rules. The repository decides when to accept a result and what to write.
 
 The authenticated slice adds a learner session table. The token digest identifies the session, which stores its learner and expiry. Authentication owns issuing and revoking these rows.
+
+Assessment storage adds versioned completion series, owned attempts, and course completions. A partial unique index permits one preparing, open, or grading attempt per learner and version.

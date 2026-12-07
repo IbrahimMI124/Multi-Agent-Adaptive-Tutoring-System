@@ -7,3 +7,5 @@ When constructing a new session, find the course in the published route. Reject 
 For an available course, assign the mandatory objectives in syllabus order and choose the first as the active objective. Start at assignment revision 1, save the guided-practice strategy at version 1, and generate a session ID with an empty transcript and practice record. The repository decides which session to use if one already exists. Resuming by ID delegates to that ownership-checked repository read.
 
 For an opt-in, prepare the same default assignment and let the Planner provide the first question before storing the new session. For a familiarity response, reserve the action against the owned session. If the question is missing or has changed, return an issue. To continue as planned, clear the question and keep the assignment. Otherwise record the self-report and ask the Planner whether to follow up or adapt the assignment. Commit the result against the frozen session snapshot.
+
+Course entry now receives a set of owned, versioned completed prerequisites. The same calculation used for the roadmap admits successors only when their blockers are satisfied.

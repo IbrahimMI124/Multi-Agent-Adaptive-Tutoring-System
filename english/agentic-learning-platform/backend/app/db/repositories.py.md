@@ -20,3 +20,5 @@ When assembling a new curriculum request, look up the preview under the current 
 5. Save the terminal result in the same transaction as any preview or curriculum write. Subsequent calls with matching inputs replay that result.
 
 Reading a curriculum requires both the owner and version. The repository validates the stored proposal when loading it and returns it with its version. Another learner requesting the same version sees the same unavailable issue as for a missing version.
+
+Curriculum reads can also list the learner's completed course IDs for the requested version. The roadmap uses these scoped rows to compute blockers.

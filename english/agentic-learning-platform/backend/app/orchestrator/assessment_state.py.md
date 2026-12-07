@@ -1,0 +1,7 @@
+# What is frozen and what makes a worker result valid
+
+Policy v1 specifies required coverage, explicit blanks, required reasoning, outcome aggregation, fresh verification, and private keys. Stored attempts distinguish preparing, open, grading, graded, and failed. A completion series stores its policy and accepted demonstrated objectives. Only targeted checks supply a caller-selected scope, with a nonempty list of distinct objectives.
+
+Preparation must match the reserved attempt, course, version, purpose, scope, and policy. Items must avoid excluded IDs and normalized prompts. They need a reference solution, and required criteria for objectives requiring reasoning must evaluate reasoning.
+
+A grade needs exactly one judgment for each saved criterion, linked to its own item and objective. An explicit blank is no response. Missing required working cannot be marked fully met. From required judgments, reconstruct the exact objective status, evidence references, item count, and formats. Unscorable means inconclusive for that objective, all criteria met means demonstrated, some met means partial, and otherwise the outcome is not demonstrated. Reconstruct the overall outcome with failure taking precedence over inconclusive. Reject reports that disagree with those results.

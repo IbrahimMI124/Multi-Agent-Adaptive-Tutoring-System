@@ -8,3 +8,5 @@ A teaching session contains the learner context, active objective, study or revi
 4. Form a transcript entry with the learner's input and the reply. Convert each observation to practice evidence with a stable ID tied to the turn. Keep the evidence kind, observation basis, and assistance level. Propose saving those records and the Tutor's returned pending exercise. The store decides whether the proposed update still applies and returns the accepted result or an issue.
 
 The response's next action is advisory. A Tutor recommendation does not by itself change course progression.
+
+The stored teaching session also tracks assessment readiness and whether the course has been completed.

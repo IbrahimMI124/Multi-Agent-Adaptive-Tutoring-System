@@ -7,3 +7,5 @@ Build the app in process with two seeded test learners, a temporary SQLite file,
 3. Verify the API rejects opening a course without an explicit entry choice and that an expired database session cannot read a route.
 
 4. Open with familiarity, verify another learner cannot answer the owned question, then report familiarity with both objectives. The API removes the study assignment, points to the normal completion assessment, blocks Tutor turns, and leaves Architecture Choices locked.
+
+The test app shares the deterministic Assessment adapter used by the workbench. The assessment workflow suite separately exercises the authenticated attempt routes.

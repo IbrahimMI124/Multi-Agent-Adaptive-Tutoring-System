@@ -11,3 +11,5 @@ With the development requirements installed, run the curriculum workflow test fi
 The authenticated learner app now exposes the implemented curriculum and study flows through ownership-checked routes and learner-facing response views. The workbench uses deterministic Planner and Tutor adapters. Separate private LibreChat study agents call these routes through their seeded learner credentials.
 
 The optional check allows at most one follow-up after the first question. Learners can end it at either prompt. Skip decisions affect instruction only. If all required instruction is skipped, the next action is the normal completion assessment. This slice does not implement creating the attempt.
+
+The implemented assessment slice confirms readiness, stores attempts and final submissions, returns owned public views, and applies reviewed evidence to progression. The rest of the plan is explicit attempt recovery and issue reporting, then persisted Tutor strategy suggestions and context summaries, then replanning and worker integration.

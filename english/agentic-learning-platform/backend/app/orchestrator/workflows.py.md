@@ -23,3 +23,5 @@ Read the requested version from the learner's own records. Return the entire pla
 A saved terminal result is read directly on replay. For new work, require a typed worker result and parse it again under the expected result contract. Its request ID, action, and references must match. A preview or proposal must keep the supplied goal, and a proposal must keep the chosen direction. A clarification can ask a question without changing those inputs. A timeout is a retryable unavailable issue. A malformed or inconsistent result is an invalid-output issue. A worker issue or accepted report goes through the repository's claim check. The caller receives the accepted output or the structured issue.
 
 This workflow is callable independently of LibreChat. It does not calculate post-assessment eligibility or serve HTTP requests.
+
+The roadmap loads the learner's course completion records for this specific version. Mark completed courses and remove those IDs from each successor's blockers.

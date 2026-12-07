@@ -20,3 +20,5 @@ The study repository shares the request ledger and SQLite transactions used by c
 Opening with familiarity freezes the proposed initial session before the Planner runs. If a saved session already exists, restore it without asking a new question. If competing requests open the same course, use the session that committed first. Keep the historical start-as-planned request fingerprint so old open operations still replay.
 
 For a reply or continue choice, reserve the owned active session with the exact input and freeze its starting snapshot. Apply only while that session still matches and its plan is active. The updated session or terminal issue is saved on the operation, so replay is safe and a late answer cannot replace another choice. Do not accept a new Tutor turn while a familiarity question is pending or all required instruction has been skipped.
+
+Study entry uses completed predecessor IDs read inside the reservation. An active assessment blocks new Tutor turns and a result that arrives after assessment begins. For an owned session, expose its active attempt ID so the learner can resume the saved presentation.

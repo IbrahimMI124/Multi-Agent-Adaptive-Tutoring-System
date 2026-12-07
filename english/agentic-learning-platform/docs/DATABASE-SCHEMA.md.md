@@ -7,3 +7,5 @@ The implemented portion creates previews, curriculum versions, study sessions, a
 Learner session storage adds a token hash, learner ID, and expiry. Sign-out removes the row. The local seed configuration supplies passwords to the runtime. SQLite preserves no raw token or password.
 
 A study session now records the pending familiarity question, issued question IDs, and skipped instruction IDs. One reserved operation commits the new answer evidence and assignment together. These effects never change course completion.
+
+An owned attempt row stores its indexed state, presentation, private snapshot, and frozen submission. Keep only one active attempt per learner and version. The completion series freezes policy and eligibility. Accept the grade and all associated evidence, review, and completion writes atomically.
