@@ -9,3 +9,5 @@ For an available course, assign the mandatory objectives in syllabus order and c
 For an opt-in, prepare the same default assignment and let the Planner provide the first question before storing the new session. For a familiarity response, reserve the action against the owned session. If the question is missing or has changed, return an issue. To continue as planned, clear the question and keep the assignment. Otherwise record the self-report and ask the Planner whether to follow up or adapt the assignment. Commit the result against the frozen session snapshot.
 
 Course entry now receives a set of owned, versioned completed prerequisites. The same calculation used for the roadmap admits successors only when their blockers are satisfied.
+
+New study sessions use the guided-practice instructions from the Orchestrator’s strategy registry. Reopening restores any accepted switch and summary already saved.

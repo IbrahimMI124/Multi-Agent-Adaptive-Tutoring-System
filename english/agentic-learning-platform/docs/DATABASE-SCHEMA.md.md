@@ -11,3 +11,5 @@ A study session now records the pending familiarity question, issued question ID
 An owned attempt row stores its indexed state, presentation, private snapshot, and frozen submission. Keep only one active attempt per learner and version. The completion series freezes policy and eligibility. Accept the grade and all associated evidence, review, and completion writes atomically.
 
 Assessment recovery records which original operation a retry refers to. That operation keeps its frozen payload. Abandonment settles the attempt and unfinished preparation together. An issue row includes the learner, attempt and item, reason, review status, and creation time. The receipt and issue are committed together.
+
+The saved session stores active versioned teaching instructions and the history of accepted switches. A switch records its objective, turn, reason, and signal. Objective summaries have their own revisions and cursors. The accepted result, context and strategy changes commit together.
