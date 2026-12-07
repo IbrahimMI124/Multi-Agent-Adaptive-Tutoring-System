@@ -7,3 +7,5 @@ Each component has its own entry point and tests. The Orchestrator has separate 
 The isolated harness and the old LibreChat demo can run separately. The new backend workflow is checked with deterministic workers and temporary storage. Later work connects these pieces to the authenticated learner API.
 
 Run the learner API test file to exercise the new authenticated routes, ownership, and browser and Action session transports. The older in-process HTTP smoke test still exercises the disposable original API.
+
+The familiarity suite adds restart recovery for an exact pending prompt, a focused follow-up limit, conservative skips, and protection against late Planner responses. The authenticated test also verifies all instruction can be skipped without unlocking the successor.

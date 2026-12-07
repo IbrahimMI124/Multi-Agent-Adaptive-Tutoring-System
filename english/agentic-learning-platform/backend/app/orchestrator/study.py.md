@@ -1,9 +1,9 @@
 # How a learner starts or resumes a course
 
-Opening a course in this slice represents the learner choosing to start as planned. Require a nonblank learner, request, and course ID. Ask the repository to start or restore a session for the specified active curriculum version.
+On first entry, the learner can start as planned or ask for optional familiarity. Require a nonblank learner, request, and course ID. Ask the repository to start or restore a session for the specified active curriculum version.
 
 When constructing a new session, find the course in the published route. Reject an unknown course. Use the same prerequisite calculation as the roadmap. If a predecessor is outstanding, report why entry is blocked and include the predecessor IDs. At this stage every prerequisite stays outstanding because assessment has yet to record completions.
 
 For an available course, assign the mandatory objectives in syllabus order and choose the first as the active objective. Start at assignment revision 1, save the guided-practice strategy at version 1, and generate a session ID with an empty transcript and practice record. The repository decides which session to use if one already exists. Resuming by ID delegates to that ownership-checked repository read.
 
-The optional Planner familiarity dialogue is outside this slice.
+For an opt-in, prepare the same default assignment and let the Planner provide the first question before storing the new session. For a familiarity response, reserve the action against the owned session. If the question is missing or has changed, return an issue. To continue as planned, clear the question and keep the assignment. Otherwise record the self-report and ask the Planner whether to follow up or adapt the assignment. Commit the result against the frozen session snapshot.
