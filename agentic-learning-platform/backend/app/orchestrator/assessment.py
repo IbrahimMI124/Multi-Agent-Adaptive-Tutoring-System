@@ -15,9 +15,12 @@ from ..contracts.common import Issue, References
 from ..contracts.events import Evidence
 from ..contracts.models import Course, CurriculumProposal, StudyRecommendation
 from ..db.assessment_repository import AssessmentRepository
-from ..db.repositories import CurriculumIssue
+from ..db.repositories import CurriculumIssue, Operation
 from ..db.study_repository import StudyRepository, StudyUpdate
-from .assessment_state import Attempt, POLICY_V1, Series, StartSelection, valid_grade, valid_preparation
+from .assessment_state import (
+    AssessmentIssueReceipt, Attempt, POLICY_V1, ReportSelection, Series, StartSelection, valid_grade,
+    valid_preparation,
+)
 from .orchestrator import TeachingSession
 
 
@@ -114,11 +117,15 @@ class AssessmentWorkflow:
         claim = self.operations.reserve(
             learner_id, request_id, "start_assessment", json.dumps((session_id, selection.model_dump())), reserve,
         )
+        if claim.result_json is not None:
+            return Attempt.model_validate_json(claim.result_json)
+        return self._prepare(claim)
+
+    def _prepare(self, claim: Operation) -> Attempt:
+        learner_id = claim.learner_id
         request = PrepareRequest.model_validate_json(claim.worker_request_json)
         attempt_id = request.references.attempt_id
         assert attempt_id is not None
-        if claim.result_json is not None:
-            return Attempt.model_validate_json(claim.result_json)
         try:
             report = PrepareResult.model_validate_json(self.engine.prepare_assessment(request).model_dump_json())
             if not report.matches(request) or (report.output is not None and not valid_preparation(request, report.output)):
@@ -171,7 +178,13 @@ class AssessmentWorkflow:
         )
         if claim.result_json is not None:
             return Attempt.model_validate_json(claim.result_json)
+        return self._grade(claim)
+
+    def _grade(self, claim: Operation) -> Attempt:
+        learner_id = claim.learner_id
         request = GradeRequest.model_validate_json(claim.worker_request_json)
+        attempt_id = request.references.attempt_id
+        assert attempt_id is not None
         attempt = self.repository.get(learner_id, attempt_id)
         try:
             report = GradeResult.model_validate_json(self.engine.grade_submission(request).model_dump_json())
@@ -204,6 +217,58 @@ class AssessmentWorkflow:
 
     def get(self, learner_id: str, attempt_id: str) -> Attempt:
         return self.repository.get(learner_id, attempt_id)
+
+    def retry(self, learner_id: str, request_id: str, attempt_id: str) -> Attempt:
+        def target(db: sqlite3.Connection) -> str:
+            attempt = self.repository.get_in(db, learner_id, attempt_id)
+            pending = self.repository.pending_operation(db, learner_id, attempt)
+            return json.dumps((attempt.status, pending["request_id"] if pending is not None else None))
+
+        saved = self.operations.record(learner_id, request_id, "retry_assessment", json.dumps(attempt_id), target)
+        status, original_id = json.loads(saved)
+        if original_id is not None:
+            claim = self.operations.reclaim(learner_id, original_id)
+            if claim is not None:
+                if status == "preparing":
+                    self._prepare(claim)
+                else:
+                    self._grade(claim)
+        return self.get(learner_id, attempt_id)
+
+    def abandon(self, learner_id: str, request_id: str, attempt_id: str) -> Attempt:
+        def close(db: sqlite3.Connection) -> str:
+            attempt = self.repository.get_in(db, learner_id, attempt_id)
+            if attempt.status == "abandoned":
+                return attempt.model_dump_json()
+            if attempt.status not in ("preparing", "open"):
+                raise CurriculumIssue(Issue(code="conflict", reason="Only an unsubmitted attempt can be abandoned"))
+            state = self.repository.study(db, learner_id, attempt.session_id)
+            if state.ready_for_assessment:
+                self.repository.save_study(db, learner_id, state.model_copy(update={"ready_for_assessment": False}))
+            return self.repository.abandon(db, learner_id, attempt).model_dump_json()
+
+        saved = self.operations.record(
+            learner_id, request_id, "abandon_assessment", json.dumps(attempt_id), close,
+        )
+        return Attempt.model_validate_json(saved)
+
+    def report_issue(
+        self, learner_id: str, request_id: str, attempt_id: str, selection: ReportSelection,
+    ) -> AssessmentIssueReceipt:
+        def save(db: sqlite3.Connection) -> str:
+            attempt = self.repository.get_in(db, learner_id, attempt_id)
+            if attempt.prepared is None or all(
+                item.id != selection.item_id for item in attempt.prepared.presentation.items
+            ):
+                raise CurriculumIssue(Issue(code="invalid_reference", reason="Assessment item is unavailable"))
+            receipt = AssessmentIssueReceipt(report_id=str(uuid4()), attempt_id=attempt_id, item_id=selection.item_id)
+            self.repository.save_issue(db, learner_id, receipt, selection.reason, self.operations.clock())
+            return receipt.model_dump_json()
+
+        saved = self.operations.record(
+            learner_id, request_id, "report_assessment_issue", json.dumps((attempt_id, selection.model_dump())), save,
+        )
+        return AssessmentIssueReceipt.model_validate_json(saved)
 
     @staticmethod
     def _refs(attempt: Attempt) -> References:

@@ -50,14 +50,9 @@ class CurriculumRepository:
         fingerprint = sha256(input_json.encode()).hexdigest()
         with self.database.transaction(write=True) as db:
             key = (learner_id, request_id)
-            saved = db.execute(
-                "SELECT * FROM curriculum_operations WHERE learner_id = ? AND request_id = ?", key,
-            ).fetchone()
+            saved = self._matching(db, key, action, fingerprint)
             now = self.clock()
-            token = str(uuid4())
             if saved is not None:
-                if (saved["action"], saved["input_fingerprint"]) != (action, fingerprint):
-                    raise CurriculumIssue(Issue(code="conflict", reason="Request ID was reused with different input"))
                 if saved["result_json"] is not None:
                     return Operation(learner_id, request_id, saved["worker_request_json"],
                                      saved["lease_token"], saved["result_json"])
@@ -65,21 +60,68 @@ class CurriculumRepository:
                     raise CurriculumIssue(Issue(
                         code="unavailable", reason="This request is still in progress", retryable=True,
                     ))
-                frozen_request = saved["worker_request_json"]
-                db.execute(
-                    "UPDATE curriculum_operations SET lease_token = ?, lease_until = ? "
-                    "WHERE learner_id = ? AND request_id = ?",
-                    (token, now + self.lease_seconds, *key),
-                )
-            else:
-                frozen_request = new_request(db)
-                db.execute(
-                    "INSERT INTO curriculum_operations "
-                    "(learner_id, request_id, action, input_fingerprint, worker_request_json, lease_token, lease_until) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (*key, action, fingerprint, frozen_request, token, now + self.lease_seconds),
-                )
+                return self._renew(db, saved, now)
+            token = str(uuid4())
+            frozen_request = new_request(db)
+            db.execute(
+                "INSERT INTO curriculum_operations "
+                "(learner_id, request_id, action, input_fingerprint, worker_request_json, lease_token, lease_until) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (*key, action, fingerprint, frozen_request, token, now + self.lease_seconds),
+            )
             return Operation(learner_id, request_id, frozen_request, token)
+
+    def record(
+        self, learner_id: str, request_id: str, action: str, input_json: str,
+        effect: Callable[[sqlite3.Connection], str],
+    ) -> str:
+        """Commit a database-only action and its replay result together."""
+        key = learner_id, request_id
+        fingerprint = sha256(input_json.encode()).hexdigest()
+        with self.database.transaction(write=True) as db:
+            saved = self._matching(db, key, action, fingerprint)
+            if saved is not None:
+                assert saved["result_json"] is not None
+                return saved["result_json"]
+            result = effect(db)
+            db.execute(
+                "INSERT INTO curriculum_operations "
+                "(learner_id, request_id, action, input_fingerprint, worker_request_json, lease_token, lease_until, "
+                "result_json) VALUES (?, ?, ?, ?, '', '', 0, ?)",
+                (*key, action, fingerprint, result),
+            )
+            return result
+
+    @staticmethod
+    def _matching(db: sqlite3.Connection, key: tuple[str, str], action: str, fingerprint: str) -> sqlite3.Row | None:
+        saved = db.execute(
+            "SELECT * FROM curriculum_operations WHERE learner_id = ? AND request_id = ?", key,
+        ).fetchone()
+        if saved is not None and (saved["action"], saved["input_fingerprint"]) != (action, fingerprint):
+            raise CurriculumIssue(Issue(code="conflict", reason="Request ID was reused with different input"))
+        return saved
+
+    def reclaim(self, learner_id: str, request_id: str) -> Operation | None:
+        """Reclaim an expired operation identified by the server."""
+        with self.database.transaction(write=True) as db:
+            saved = db.execute(
+                "SELECT * FROM curriculum_operations WHERE learner_id = ? AND request_id = ?",
+                (learner_id, request_id),
+            ).fetchone()
+            now = self.clock()
+            if saved is None or saved["result_json"] is not None or saved["lease_until"] > now:
+                return None
+            return self._renew(db, saved, now)
+
+    def _renew(self, db: sqlite3.Connection, saved: sqlite3.Row, now: float) -> Operation:
+        token = str(uuid4())
+        key = saved["learner_id"], saved["request_id"]
+        db.execute(
+            "UPDATE curriculum_operations SET lease_token = ?, lease_until = ? "
+            "WHERE learner_id = ? AND request_id = ?",
+            (token, now + self.lease_seconds, *key),
+        )
+        return Operation(*key, saved["worker_request_json"], token)
 
     @staticmethod
     def preview_for_build(db: sqlite3.Connection, learner_id: str, preview_id: str) -> GoalPreview:

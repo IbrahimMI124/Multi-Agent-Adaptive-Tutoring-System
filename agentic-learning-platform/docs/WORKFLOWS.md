@@ -18,9 +18,9 @@ The demo uses seeded accounts. POST /auth/session signs in and creates an expiri
 | `start_assessment` | POST /sessions/{id}/assessments | A permitted purpose and, for a targeted check, the allowed objective IDs. Return the attempt ID and its preparation state or public presentation. |
 | `submit_assessment` | POST /attempts/{id}/submission | Final answers by item ID and required working. Return pending or the stored result with feedback. |
 | `get_attempt` | GET /attempts/{id} | Return owned status and public presentation or available feedback. |
-| `retry_assessment` | POST /attempts/{id}/retry | Reinvoke preparation or grading only for a saved retryable operation. Return the current status or result for the same attempt. |
-| `abandon_assessment` | POST /attempts/{id}/abandon | Close an unsubmitted attempt and return to the current assignment. |
-| `report_assessment_issue` | POST /attempts/{id}/issues | Item ID and reason. Return a tracked report reference for review by the maintainer. |
+| `retry_assessment` | POST /attempts/{id}/retry | Request ID only. When the original reservation can be reclaimed, retry with its saved inputs. Return the current status or result for the same attempt. |
+| `abandon_assessment` | POST /attempts/{id}/abandon | Request ID only. Close an unsubmitted attempt and return the closed attempt and saved study assignment. |
+| `report_assessment_issue` | POST /attempts/{id}/issues | Request ID, exact item ID from the saved presentation, and reason. Return a tracked report reference pending maintainer review. |
 | `resume_session` | GET /sessions/{id} | Restore the current objective and strategy, recent turns, and exact pending activity. |
 | `replan_curriculum` | POST /curricula/{version}/replan | Active version, reason, and updated preview ID for a changed goal. Return a validated replacement or a recoverable issue. |
 
@@ -61,9 +61,13 @@ same completion workflow covers every mandatory objective even in that case.
 Confirm the saved assignment revision before assessment, unless no instruction
 remains. The current implementation prepares and resumes owned attempts, accepts
 final submissions, assigns review, and supports scoped verification and
-prerequisite unlocks. Technical retries reuse the original mutation and its
-request ID. The explicit retry, abandonment, issue reports, and replan routes
-remain separate implementation steps.
+prerequisite unlocks. Retry by attempt ID after a timeout or expired
+reservation, including after a service restart. The retry route binds its
+request ID to the original operation and reuses the frozen inputs. While
+that operation is in flight, it returns the current pending state.
+Abandonment returns to the saved assignment and closes any pending
+preparation. Issue reports persist under the owned attempt and item.
+Maintainer adjudication and replan remain separate implementation steps.
 
 The API resolves identity from a server-issued session, never from worker inputs
 or a learner ID in a request body. The local LibreChat integration uses the same

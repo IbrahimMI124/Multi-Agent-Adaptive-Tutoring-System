@@ -69,6 +69,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_active_assessment
 ON assessment_attempts (learner_id, version)
 WHERE state IN ('preparing', 'open', 'grading');
 
+CREATE TABLE IF NOT EXISTS assessment_issues (
+    learner_id TEXT NOT NULL,
+    report_id TEXT NOT NULL,
+    attempt_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    PRIMARY KEY (learner_id, report_id),
+    FOREIGN KEY (learner_id, attempt_id) REFERENCES assessment_attempts (learner_id, attempt_id)
+);
+
 CREATE TABLE IF NOT EXISTS course_completions (
     learner_id TEXT NOT NULL,
     version INTEGER NOT NULL,

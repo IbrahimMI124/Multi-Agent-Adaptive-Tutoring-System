@@ -499,6 +499,139 @@
           }
         }
       }
+    },
+    "/attempts/{attempt_id}/retry": {
+      "post": {
+        "operationId": "retry_assessment",
+        "summary": "Retry saved preparation or grading for an owned attempt using its frozen inputs",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact saved attempt ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The current public assessment state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this action. Reuse it only for the same action and input."
+                  }
+                },
+                "required": [
+                  "request_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attempts/{attempt_id}/abandon": {
+      "post": {
+        "operationId": "abandon_assessment",
+        "summary": "Abandon an unsubmitted attempt and return to the saved study assignment",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact saved attempt ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The closed attempt and current study state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this action. Reuse it only for the same action and input."
+                  }
+                },
+                "required": [
+                  "request_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attempts/{attempt_id}/issues": {
+      "post": {
+        "operationId": "report_assessment_issue",
+        "summary": "Report a concern with an exact assessment item for maintainer review",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact saved attempt ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A tracked report reference"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this action. Reuse it only for the same action and input."
+                  },
+                  "item_id": {
+                    "type": "string",
+                    "description": "Exact item ID from the saved presentation."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The learner's reason for reporting this item."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "item_id",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -73,8 +73,11 @@ restart recovery, prompt budget, stale answers, and skip behavior.
 assignment revision, reserves an owned attempt, and freezes the final answers
 before invoking the Assessment Engine. The authenticated API returns the
 public presentation and objective feedback. The grading snapshot and keys
-stay on the server. Preparation and grading timeouts can be retried by
-resending the same mutation and request ID.
+stay on the server. Retry by saved attempt ID after a timeout or expired
+reservation. The Orchestrator reclaims the original operation and runs the
+worker with its stored inputs. An unsubmitted attempt can be abandoned to
+restore the saved assignment. A learner can report a presented item and
+receive a reference for maintainer review.
 
 A completion attempt assesses every mandatory objective. The Orchestrator
 retains demonstrated evidence in the course's versioned completion series,
@@ -86,13 +89,10 @@ grade and unlocks eligible courses.
 
 ## Further implementation order
 
-1. **Assessment recovery.** Add explicit retry by attempt ID, abandonment
-   before submission, and issue reports. Test stable attempt and submission
-   identifiers through retry and a process restart.
-2. **Teaching and context.** Let the Tutor suggest a durable teaching strategy,
+1. **Teaching and context.** Let the Tutor suggest a durable teaching strategy,
    validate and save it in the Orchestrator, and apply it to the next turn.
    Advance through assigned objectives and refresh summaries by cursor.
-3. **Replan.** Publish another version, preserve history and scoped evidence,
+2. **Replan.** Publish another version, preserve history and scoped evidence,
    and prevent old operations from changing active progress.
-4. **Worker integration.** Replace the deterministic adapters behind their
+3. **Worker integration.** Replace the deterministic adapters behind their
    existing contracts and rerun the workflow tests and LibreChat checks.

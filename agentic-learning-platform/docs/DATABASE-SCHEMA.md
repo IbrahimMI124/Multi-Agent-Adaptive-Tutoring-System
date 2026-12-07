@@ -62,3 +62,11 @@ versioned completion series preserves its frozen policy and demonstrated
 objectives. An accepted grade, updated learner context, review assignment,
 and any eligible course completion commit together. The roadmap and course
 entry read the scoped completion rows.
+
+The retry action records which original operation it targets. It reclaims
+an expired lease on that same operation, which still holds the exact inputs.
+Abandoning preparation closes its operation and the attempt in one
+transaction, preventing a late result from reopening it. An
+`assessment_issues` row stores the owner, attempt and item references,
+learner's reason, creation time, and pending review status. Saving the
+report and its replay receipt is atomic.

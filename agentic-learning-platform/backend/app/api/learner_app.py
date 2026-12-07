@@ -23,7 +23,9 @@ from ..db.database import OrchestratorDatabase
 from ..db.repositories import CurriculumIssue, CurriculumRepository
 from ..db.study_repository import StudyRepository
 from ..orchestrator.assessment import AssessmentWorkflow
-from ..orchestrator.assessment_state import Attempt, StartSelection
+from ..orchestrator.assessment_state import (
+    AssessmentIssueReceipt, Attempt, AttemptStatus, ReportSelection, StartSelection,
+)
 from ..orchestrator.familiarity import FamiliarityReply
 from ..orchestrator.orchestrator import Orchestrator, TeachingSession
 from ..orchestrator.study import CourseStudy
@@ -74,6 +76,10 @@ class SubmitBody(Mutation):
     answers: tuple[Answer, ...]
 
 
+class ReportBody(Mutation, ReportSelection):
+    pass
+
+
 class ObjectiveView(Contract):
     objective_id: str
     status: ObjectiveStatus
@@ -85,7 +91,7 @@ class AttemptView(Contract):
     attempt_id: str
     session_id: str
     course_id: str
-    status: str
+    status: AttemptStatus
     scope: Scope
     presentation: Presentation | None
     outcome: str | None
@@ -97,12 +103,12 @@ class AttemptView(Contract):
     next_action: str
 
 
-def public_attempt(attempt: Attempt) -> AttemptView:
+def public_attempt(attempt: Attempt, *, retry_available: bool = False) -> AttemptView:
     grade = attempt.result
     if attempt.status == "open":
         action = "submit_assessment"
     elif attempt.status in ("preparing", "grading"):
-        action = "retry_saved_request" if attempt.issue else "resume_assessment"
+        action = "retry_assessment" if retry_available else "resume_assessment"
     elif attempt.course_complete:
         action = "course_complete"
     elif attempt.review_objective_ids:
@@ -139,6 +145,11 @@ class StudyView(Contract):
     active_attempt_id: str | None
     course_complete: bool
     next_action: NextStudyAction
+
+
+class AbandonView(Contract):
+    attempt: AttemptView
+    study: StudyView
 
 
 class TurnView(Contract):
@@ -190,10 +201,15 @@ def create_learner_app(
     store = StudyRepository(operations)
     study = CourseStudy(store, planner)
     teaching = Orchestrator(store, tutor)
-    assessment = AssessmentWorkflow(AssessmentRepository(operations), assessment_engine)
+    attempts = AssessmentRepository(operations)
+    assessment = AssessmentWorkflow(attempts, assessment_engine)
 
     def study_view(learner_id: str, state: TeachingSession) -> StudyView:
         return public_study(state, store.pending_attempt(learner_id, state))
+
+    def attempt_view(learner_id: str, attempt: Attempt) -> AttemptView:
+        pending = attempt.status in ("preparing", "grading")
+        return public_attempt(attempt, retry_available=pending and attempts.can_retry(learner_id, attempt))
 
     learner = Depends(sessions.require_learner)
 
@@ -278,14 +294,29 @@ def create_learner_app(
     @app.post("/sessions/{session_id}/assessments")
     def start(session_id: str, body: StartBody, learner_id: str = learner) -> AttemptView:
         selection = StartSelection(purpose=body.purpose, objective_ids=body.objective_ids)
-        return public_attempt(assessment.start(learner_id, body.request_id, session_id, selection))
+        return attempt_view(learner_id, assessment.start(learner_id, body.request_id, session_id, selection))
 
     @app.get("/attempts/{attempt_id}")
     def get_attempt(attempt_id: str, learner_id: str = learner) -> AttemptView:
-        return public_attempt(assessment.get(learner_id, attempt_id))
+        return attempt_view(learner_id, assessment.get(learner_id, attempt_id))
 
     @app.post("/attempts/{attempt_id}/submission")
     def submit(attempt_id: str, body: SubmitBody, learner_id: str = learner) -> AttemptView:
-        return public_attempt(assessment.submit(learner_id, body.request_id, attempt_id, body.answers))
+        return attempt_view(learner_id, assessment.submit(learner_id, body.request_id, attempt_id, body.answers))
+
+    @app.post("/attempts/{attempt_id}/retry")
+    def retry(attempt_id: str, body: Mutation, learner_id: str = learner) -> AttemptView:
+        return attempt_view(learner_id, assessment.retry(learner_id, body.request_id, attempt_id))
+
+    @app.post("/attempts/{attempt_id}/abandon")
+    def abandon(attempt_id: str, body: Mutation, learner_id: str = learner) -> AbandonView:
+        attempt = assessment.abandon(learner_id, body.request_id, attempt_id)
+        state = study.resume_session(learner_id, attempt.session_id)
+        return AbandonView(attempt=public_attempt(attempt), study=study_view(learner_id, state))
+
+    @app.post("/attempts/{attempt_id}/issues")
+    def report_issue(attempt_id: str, body: ReportBody, learner_id: str = learner) -> AssessmentIssueReceipt:
+        selection = ReportSelection(item_id=body.item_id, reason=body.reason)
+        return assessment.report_issue(learner_id, body.request_id, attempt_id, selection)
 
     return app

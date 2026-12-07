@@ -3,7 +3,7 @@
 import sqlite3
 
 from ..contracts.common import Issue
-from ..orchestrator.assessment_state import Attempt, Series
+from ..orchestrator.assessment_state import AssessmentIssueReceipt, Attempt, Series
 from ..orchestrator.orchestrator import TeachingSession
 from .repositories import CurriculumIssue, CurriculumRepository
 from .study_repository import StudyRepository
@@ -42,6 +42,45 @@ class AssessmentRepository:
         db.execute(
             "UPDATE assessment_attempts SET state = ?, attempt_json = ? WHERE learner_id = ? AND attempt_id = ?",
             (attempt.status, attempt.model_dump_json(), learner_id, attempt.id),
+        )
+
+    @staticmethod
+    def pending_operation(db: sqlite3.Connection, learner_id: str, attempt: Attempt) -> sqlite3.Row | None:
+        action = {"preparing": "start_assessment", "grading": "submit_assessment"}.get(attempt.status)
+        if action is None:
+            return None
+        return db.execute(
+            "SELECT request_id, lease_until FROM curriculum_operations "
+            "WHERE learner_id = ? AND action = ? AND result_json IS NULL "
+            "AND CASE WHEN json_valid(worker_request_json) "
+            "THEN json_extract(worker_request_json, '$.references.attempt_id') END = ?",
+            (learner_id, action, attempt.id),
+        ).fetchone()
+
+    def can_retry(self, learner_id: str, attempt: Attempt) -> bool:
+        with self.operations.database.transaction() as db:
+            operation = self.pending_operation(db, learner_id, attempt)
+            return operation is not None and operation["lease_until"] <= self.operations.clock()
+
+    def abandon(self, db: sqlite3.Connection, learner_id: str, attempt: Attempt) -> Attempt:
+        operation = self.pending_operation(db, learner_id, attempt)
+        closed = attempt.model_copy(update={"status": "abandoned", "issue": None})
+        self.save(db, learner_id, closed)
+        if operation is not None:
+            db.execute(
+                "UPDATE curriculum_operations SET result_json = ? WHERE learner_id = ? AND request_id = ?",
+                (closed.model_dump_json(), learner_id, operation["request_id"]),
+            )
+        return closed
+
+    @staticmethod
+    def save_issue(
+        db: sqlite3.Connection, learner_id: str, receipt: AssessmentIssueReceipt, reason: str, created_at: float,
+    ) -> None:
+        db.execute(
+            "INSERT INTO assessment_issues "
+            "(learner_id, report_id, attempt_id, item_id, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (learner_id, receipt.report_id, receipt.attempt_id, receipt.item_id, reason, receipt.status, created_at),
         )
 
     @staticmethod

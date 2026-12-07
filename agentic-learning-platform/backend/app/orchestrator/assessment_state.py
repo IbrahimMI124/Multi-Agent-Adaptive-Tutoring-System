@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from ..agents.assessment.schemas import (
     Answer, Graded, Policy, PrepareRequest, Prepared, Purpose, Scope, prompt_fingerprint,
@@ -18,6 +18,7 @@ POLICY_V1 = Policy(version="v1", rules=(
     "Otherwise any inconclusive objective makes the attempt inconclusive. All demonstrated means passed.",
     "Use the saved grading snapshot. Verify outstanding objectives with fresh tasks and keep keys private.",
 ))
+AttemptStatus = Literal["preparing", "open", "grading", "graded", "failed", "abandoned"]
 
 
 class Series(Contract):
@@ -33,13 +34,26 @@ class Attempt(Contract):
     curriculum_version: int
     course_id: str
     scope: Scope
-    status: Literal["preparing", "open", "grading", "graded", "failed"]
+    status: AttemptStatus
     prepared: Prepared | None = None
     answers: tuple[Answer, ...] = ()
     result: Graded | None = None
     course_complete: bool = False
     review_objective_ids: tuple[str, ...] = ()
     issue: Issue | None = None
+
+
+class ReportSelection(Contract):
+    item_id: str = Field(min_length=1, pattern=r"\S")
+    reason: str = Field(min_length=1, pattern=r"\S")
+
+
+class AssessmentIssueReceipt(Contract):
+    report_id: str
+    attempt_id: str
+    item_id: str
+    status: Literal["pending_review"] = "pending_review"
+    next_action: Literal["get_attempt"] = "get_attempt"
 
 
 class StartSelection(Contract):

@@ -1,3 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+
 from fastapi.testclient import TestClient
 
 from app.agents.assessment.workbench import WorkbenchAssessment
@@ -141,15 +144,24 @@ def test_timeouts_preserve_attempt_and_frozen_inputs(tmp_path):
         post(learner, root+"/finish-study", "ready", assignment_revision=state["assignment_revision"])
         pending = post(learner, root+"/assessments", "attempt")
         assert pending["status"] == "preparing" and pending["issue"]["retryable"]
+        assert pending["next_action"] == "retry_assessment"
         assert learner.get(root).json()["active_attempt_id"] == pending["attempt_id"]
-        opened = post(learner, root+"/assessments", "attempt")
+        attempt_path = f"/attempts/{pending['attempt_id']}"
+        opened = post(learner, attempt_path+"/retry", "retry-preparation")
         assert pending["attempt_id"] == opened["attempt_id"] and worker.prepare_calls[0] == worker.prepare_calls[1]
+        assert post(learner, root+"/assessments", "attempt") == opened
         answers = [answer(items(opened)[0], SPEC), answer(items(opened)[1], ABSTRACTION)]
         grading = post(learner, submit_url(opened), "submission", answers=answers)
         assert grading["status"] == "grading" and grading["issue"]["retryable"]
+        assert learner.post(attempt_path+"/abandon", json={"request_id": "too-late"}).status_code == 409
         assert learner.post(submit_url(opened), json={"request_id":"change", "answers":answers}).status_code == 409
-        graded = post(learner, submit_url(opened), "submission", answers=answers)
+        assert post(learner, attempt_path+"/retry", "retry-preparation") == grading
+        assert len(worker.grade_calls) == 1
+        graded = post(learner, attempt_path+"/retry", "retry-grading")
         assert graded["course_complete"] and worker.grade_calls[0] == worker.grade_calls[1]
+        assert post(learner, attempt_path+"/retry", "retry-grading") == graded
+        assert post(learner, submit_url(opened), "submission", answers=answers) == graded
+        assert len(worker.grade_calls) == 2
 
 
 def test_inconsistent_worker_grade_is_rejected(tmp_path):
@@ -167,3 +179,114 @@ def test_inconsistent_worker_grade_is_rejected(tmp_path):
         rejected = post(learner, submit_url(attempt), "submission", answers=[answer(i, "") for i in items(attempt)])
         assert rejected["status"] == "failed" and rejected["issue"]["code"] == "invalid_output"
         assert not learner.get("/curricula/1").json()["courses"][1]["available"]
+
+
+def test_retry_after_interrupted_grading_and_restart(tmp_path):
+    class InterruptedWorker(WorkbenchAssessment):
+        def grade_submission(self, request):
+            self.interrupted_request = request
+            raise RuntimeError("Worker was interrupted after submission was saved")
+
+    class RecordingWorker(WorkbenchAssessment):
+        def grade_submission(self, request):
+            self.resumed_request = request
+            return super().grade_submission(request)
+
+    path = tmp_path / "assessment.db"
+    interrupted = InterruptedWorker()
+    with TestClient(app_for(path, interrupted), raise_server_exceptions=False) as learner:
+        sign_in(learner, "a")
+        state = route(learner)
+        session = f"/sessions/{state['session_id']}"
+        post(learner, session+"/finish-study", "ready", assignment_revision=state["assignment_revision"])
+        opened = post(learner, session+"/assessments", "attempt")
+        answers = [answer(items(opened)[0], SPEC), answer(items(opened)[1], ABSTRACTION)]
+        assert learner.post(submit_url(opened), json={"request_id": "frozen", "answers": answers}).status_code == 500
+        cookies = dict(learner.cookies)
+
+    replacement = RecordingWorker()
+    with TestClient(app_for(path, replacement), cookies=cookies) as learner:
+        attempt = f"/attempts/{opened['attempt_id']}"
+        pending = learner.get(attempt).json()
+        assert pending["status"] == "grading" and pending["issue"] is None
+        assert pending["next_action"] == "resume_assessment"
+        assert post(learner, attempt+"/retry", "wait-for-lease") == pending
+        assert not hasattr(replacement, "resumed_request")
+        with OrchestratorDatabase(path).transaction(write=True) as db:
+            db.execute("UPDATE curriculum_operations SET lease_until = 0 WHERE request_id = 'frozen'")
+        assert learner.get(attempt).json()["next_action"] == "retry_assessment"
+        final = post(learner, attempt+"/retry", "wait-for-lease")
+        assert final["attempt_id"] == opened["attempt_id"] and final["course_complete"]
+        assert replacement.resumed_request == interrupted.interrupted_request
+
+
+def test_report_and_abandon_preserve_owned_assignment(tmp_path):
+    path = tmp_path / "assessment.db"
+    with TestClient(app_for(path, WorkbenchAssessment())) as a, TestClient(app_for(path, WorkbenchAssessment())) as b:
+        sign_in(a, "a")
+        sign_in(b, "b")
+        state = route(a)
+        session = f"/sessions/{state['session_id']}"
+        exercise = post(a, session+"/turns", "teach", kind="start")["pending_exercise"]
+        assert exercise is not None
+        post(a, session+"/finish-study", "ready", assignment_revision=state["assignment_revision"])
+        opened = post(a, session+"/assessments", "attempt")
+        attempt = f"/attempts/{opened['attempt_id']}"
+        report = {"item_id": items(opened)[0]["id"], "reason": "The scenario leaves the input type unclear."}
+        for action, body in (("retry", {}), ("abandon", {}), ("issues", report)):
+            assert b.post(f"{attempt}/{action}", json={"request_id": action, **body}).status_code == 404
+        assert a.post(attempt+"/issues", json={"request_id": "bad-item", **(report | {"item_id": "other"})}).status_code == 404
+        received = post(a, attempt+"/issues", "report", **report)
+        assert received["status"] == "pending_review" and received["item_id"] == report["item_id"]
+        assert post(a, attempt+"/issues", "report", **report) == received
+        changed = report | {"reason": "A different report"}
+        assert a.post(attempt+"/issues", json={"request_id": "report", **changed}).status_code == 409
+        assert a.get(attempt).json() == opened
+        closed = post(a, attempt+"/abandon", "abandon")
+        assert closed["attempt"]["status"] == "abandoned" and closed["attempt"]["outcome"] is None
+        assert closed["study"]["pending_exercise"] == exercise and closed["study"]["next_action"] == "answer_exercise"
+        assert closed["study"]["active_attempt_id"] is None
+        assert post(a, attempt+"/abandon", "abandon") == closed
+        assert a.post(submit_url(opened), json={"request_id": "late", "answers": []}).status_code == 409
+        assert not a.get("/curricula/1").json()["courses"][1]["available"]
+        cookies = dict(a.cookies)
+
+    with TestClient(app_for(path, WorkbenchAssessment()), cookies=cookies) as a:
+        assert a.get(attempt).json() == closed["attempt"]
+        assert post(a, attempt+"/issues", "report", **report) == received
+        with OrchestratorDatabase(path).transaction() as db:
+            records = db.execute("SELECT report_id, reason, status FROM assessment_issues").fetchall()
+            assert [tuple(row) for row in records] == [(received["report_id"], report["reason"], "pending_review")]
+        assert a.post(session+"/assessments", json={"request_id": "not-ready"}).status_code == 409
+        post(a, session+"/finish-study", "ready-again", assignment_revision=state["assignment_revision"])
+        replacement = post(a, session+"/assessments", "replacement")
+        assert replacement["scope"] == opened["scope"] and replacement["attempt_id"] != opened["attempt_id"]
+        assert items(replacement)[0]["prompt"] != items(opened)[0]["prompt"]
+
+
+def test_abandon_preparation_discards_late_worker_result(tmp_path):
+    entered, release = Event(), Event()
+
+    class DelayedWorker(WorkbenchAssessment):
+        def prepare_assessment(self, request):
+            entered.set()
+            assert release.wait(8)
+            return super().prepare_assessment(request)
+
+    with TestClient(app_for(tmp_path / "assessment.db", DelayedWorker())) as a, ThreadPoolExecutor(1) as pool:
+        sign_in(a, "a")
+        state = route(a)
+        session = f"/sessions/{state['session_id']}"
+        post(a, session+"/finish-study", "ready", assignment_revision=state["assignment_revision"])
+        starting = pool.submit(post, a, session+"/assessments", "attempt")
+        try:
+            assert entered.wait(4)
+            attempt_id = a.get(session).json()["active_attempt_id"]
+            attempt = f"/attempts/{attempt_id}"
+            assert post(a, attempt+"/retry", "duplicate")["status"] == "preparing"
+            abandoned = post(a, attempt+"/abandon", "leave")["attempt"]
+            assert abandoned["status"] == "abandoned" and abandoned["presentation"] is None
+        finally:
+            release.set()
+        assert starting.result(timeout=4) == abandoned
+        assert post(a, session+"/assessments", "attempt") == abandoned

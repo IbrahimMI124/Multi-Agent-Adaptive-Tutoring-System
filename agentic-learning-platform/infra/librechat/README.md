@@ -57,6 +57,12 @@ assignment, start the assessment, and submit an answer or an explicit blank
 for each item. Use the reported review assignment if an objective remains.
 After verification, read the roadmap to confirm the unlock.
 
+If preparation or grading is interrupted, ask to retry the saved attempt.
+The service reuses the original worker inputs. Before submitting, ask to
+abandon if you want to return to the current assignment. To report an
+assessment problem, identify the question and give the reason. The agent
+returns a reference for maintainer review.
+
 You can also sign in directly via `POST /auth/session` with the matching
 username and password from `.local/learner-accounts.json`. The API uses a
 revocable, expiring cookie. The API also accepts the session token in a bearer header for server clients
