@@ -106,8 +106,29 @@ the latest relevant structured evidence.
 ## Further implementation order
 
 1. **Objective navigation.** Advance through the remaining assigned objectives
-   in syllabus order and retain the current assignment across resume.
+   in syllabus order and persist the active objective across resume. See the
+   next section for the transition and acceptance cases.
 2. **Replan.** Publish another version, preserve history and scoped evidence,
    and prevent old operations from changing active progress.
 3. **Worker integration.** Replace the deterministic adapters behind their
    existing contracts and rerun the workflow tests and LibreChat checks.
+
+### Next slice: moving between assigned objectives
+
+Before suggesting that the learner move on after assisted practice, the Tutor
+offers a fresh unaided task and reports what the learner could do. The
+Orchestrator uses scoped evidence to explain the suggestion and waits for
+the learner to confirm the move. Independent practice can inform that
+suggestion. Eligible assessment evidence determines course completion.
+See the [research basis](../../../docs/PEDAGOGY-AND-ASSESSMENT.md#how-the-orchestrator-directs-teaching).
+
+Keep the pending exercise available until the learner answers it or explicitly
+sets it aside. On confirmation, persist the next objective in the saved
+assignment. Use the existing finish-study and assessment flow when the
+assignment is done.
+
+Verify in LibreChat and against the learner API that a hinted answer leaves a
+fresh unaided task available, a confirmed advance survives resume, and
+duplicate or stale requests cannot advance twice or close a newer exercise.
+Cover both an ordinary assignment and a focused review assignment. Confirm
+that completing instruction leaves the course awaiting its formal result.
