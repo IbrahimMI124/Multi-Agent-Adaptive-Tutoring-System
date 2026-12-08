@@ -12,11 +12,12 @@ from ..agents.learning_context.schemas import ContextRecord
 from ..agents.planner.schemas import FamiliarityQuestion
 from ..agents.tutor.agent import Tutor
 from ..agents.tutor.schemas import (
-    Exercise, LearnerInput, Remediation, Strategy, TeachInput, TeachOutput, TeachRequest, TeachResult,
+    Exercise, LearnerInput, Remediation, Strategy, TeachInput, TeachRequest, TeachResult,
 )
 from ..contracts.common import Contract, Issue, References
 from ..contracts.events import Evidence, TranscriptTurn
 from ..contracts.models import Objective, StudyRecommendation
+from .objective_navigation import AdvanceSuggestion, practice_fingerprint, retain_exercise
 from .pedagogy import StrategyChange, current_instructions, select_strategy
 
 
@@ -28,6 +29,10 @@ class TeachingSession(Contract):
     strategy: Strategy
     strategy_changes: tuple[StrategyChange, ...] = ()
     pending_exercise: Exercise | None = None
+    pending_exercise_fresh: bool = False
+    seen_practice_exercise_ids: tuple[str, ...] = ()
+    seen_practice_prompts: tuple[str, ...] = ()
+    advance_suggestion: AdvanceSuggestion | None = None
     remediation: Remediation | None = None
     familiarity_question: FamiliarityQuestion | None = None
     familiarity_question_ids: tuple[str, ...] = Field(default=(), max_length=2)
@@ -38,9 +43,13 @@ class TeachingSession(Contract):
 
     @model_validator(mode="after")
     def active_assignment(self):
-        if (self.objective is None) != (not self.assignment):
+        if self.objective is not None and not self.assignment:
             raise ValueError("An active objective requires a saved study assignment")
         return self
+
+    @property
+    def instruction_finished(self) -> bool:
+        return self.objective is None and bool(self.assignment)
 
 
 @dataclass(frozen=True)
@@ -152,6 +161,47 @@ class Orchestrator:
         ):
             return reject("invalid_output", "Tutor report exceeded its assigned scope")
 
+        answered = learner_input.kind == "exercise_answer"
+        try:
+            pending = retain_exercise(session.pending_exercise, output.pending_exercise, answered)
+        except ValueError as exc:
+            return reject("invalid_output", str(exc))
+        if pending != output.pending_exercise:
+            output = output.model_copy(update={"pending_exercise": pending})
+            result = result.model_copy(update={"output": output})
+
+        seen = session.seen_practice_prompts
+        seen_ids = session.seen_practice_exercise_ids
+        if session.pending_exercise is not None:
+            seen = tuple(dict.fromkeys((*seen, practice_fingerprint(session.pending_exercise))))
+            seen_ids = tuple(dict.fromkeys((*seen_ids, session.pending_exercise.id)))
+        fresh = False
+        if pending is not None:
+            fingerprint = practice_fingerprint(pending)
+            if pending.id == pending_id:
+                fresh = session.pending_exercise_fresh
+            else:
+                if pending.id in seen_ids:
+                    return reject("invalid_output", "A new exercise must have a fresh identifier")
+                fresh = fingerprint not in seen
+                seen_ids += (pending.id,)
+                if fresh:
+                    seen += (fingerprint,)
+
+        advice = output.recommended_next_action
+        suggestion = None
+        if (
+            answered and pending is None and session.pending_exercise_fresh
+            and session.pending_exercise is not None and not session.pending_exercise.assistance_history
+            and advice.action == "offer_next_objective" and advice.reason.strip()
+            and any(
+                observation.kind == "demonstrated_practice" and observation.exercise_id == pending_id
+                and observation.assistance == "independent" and observation.evidence.strip()
+                for observation in output.observations
+            )
+        ):
+            suggestion = AdvanceSuggestion(objective_id=objective_id, turn_id=turn_id, reason=advice.reason)
+
         turn = TranscriptTurn(
             turn_id=turn_id, objective_id=objective_id, learner_input=learner_input.text, reply=output.reply,
         )
@@ -161,7 +211,7 @@ class Orchestrator:
                 course_id=session.context.course_id, curriculum_version=session.context.curriculum_version,
                 objective_id=objective_id, status=observation.kind, basis=observation.evidence,
                 assistance=observation.assistance,
-                exercise_id=observation.exercise_id if learner_input.kind == "exercise_answer" else None,
+                exercise_id=observation.exercise_id if answered else None,
             )
             for i, observation in enumerate(output.observations)
         )
@@ -172,7 +222,9 @@ class Orchestrator:
         )
         updated = session.model_copy(update={
             "context": refresh_summary(context, objective_id),
-            "pending_exercise": output.pending_exercise,
+            "pending_exercise": pending, "pending_exercise_fresh": fresh,
+            "seen_practice_exercise_ids": seen_ids, "seen_practice_prompts": seen,
+            "advance_suggestion": suggestion,
             "strategy": change.selected if change else request.payload.strategy,
             "strategy_changes": (*session.strategy_changes, change) if change else session.strategy_changes,
         })

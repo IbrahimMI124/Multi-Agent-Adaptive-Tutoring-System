@@ -14,6 +14,7 @@ The demo uses seeded accounts. POST /auth/session signs in and creates an expiri
 | `open_course` | POST /curricula/{version}/courses/{course_id}/sessions | Start or restore a session for an available course. Optionally choose to start as planned. Return a session ID and a familiarity prompt or the initial assignment. |
 | `respond_to_familiarity` | POST /sessions/{id}/familiarity | Reply to the saved question ID or continue as planned. Return at most one follow-up or the objective assignments. |
 | `teach_turn` | POST /sessions/{id}/turns | Learner message or response with the current exercise ID. Set `different_approach` if the learner asks for a different teaching approach. Return the reply, citations where applicable, active objective, and pending exercise or next action. |
+| `advance_objective` | POST /sessions/{id}/advance-objective | Confirm the current objective using its ID and assignment revision. When setting aside a pending exercise by choice, include its exact ID. Return the saved next objective or the action to finish the assignment. |
 | `finish_study` | POST /sessions/{id}/finish-study | Confirm the current saved assignment revision. Return the next required work or assessment availability. |
 | `start_assessment` | POST /sessions/{id}/assessments | A permitted purpose and, for a targeted check, the allowed objective IDs. Return the attempt ID and its preparation state or public presentation. |
 | `submit_assessment` | POST /attempts/{id}/submission | Final answers by item ID and required working. Return pending or the stored result with feedback. |
@@ -28,7 +29,7 @@ The demo uses seeded accounts. POST /auth/session signs in and creates an expiri
 
 1. **Preview and publish.** Show the preview, then build the complete route using the Planner. Validate every objective and edge reference before publishing. With an active curriculum, use replan to publish a replacement. Activate it only if the expected prior version is still current. Close unsubmitted attempts on the prior version as superseded. Previously submitted attempts can finish grading for that version’s history. Older curricula and results remain viewable.
 2. **Enter or resume a course.** Course availability comes from the active DAG and completion records. Maintain one study session per learner, version, and course in v1. Use a saved assignment on re-entry. On first entry, the optional familiarity check gets one initial prompt and at most one follow-up if a specific answer can change the assignment. Uncertain objectives keep their normal study assignment. The learner can continue as planned at either prompt.
-3. **Teach.** The Curator chooses the first objective from the saved assignment and invokes the Tutor with an explicit start instruction when the learner begins it. A first incoming message can supply this trigger. Store the assignment revision, current exercise, and the teaching strategy. New turns act on the current revision and matching pending exercise. The Tutor can recommend readiness; completion of assigned work is a Curator decision.
+3. **Teach.** The Curator chooses the first objective from the saved assignment and invokes the Tutor when the learner begins it. Store the assignment revision, current exercise, and strategy. The Tutor can advise moving on after fresh unaided practice. On learner confirmation, advance to the next assigned objective in syllabus order. If an exercise is pending, the learner must answer it or explicitly set it aside. Persist the objective and increment the revision together. After the last objective, offer finish-study confirmation.
 4. **Offer assessment.** The learner confirms the current assignment via finish-study. For v1 this confirmation plus the saved assignment is the readiness signal; the formal attempt provides demonstrated evidence. When all required instruction is skipped, offer completion assessment directly. Extra checks need a specific decision they can change, such as whether to review an earlier concept. Once a course-completion series has outstanding mandatory objectives, a review finish can offer verification scoped to them.
 5. **Apply assessment results.** Use [Assessment policy v1](REQUIREMENTS.md#assessment-policy-v1). Update evidence and completion transactionally, then present the next action. Use the missed objective and public feedback as a fallback review assignment when a Planner recommendation is unavailable. If preparation cannot produce a grounded item or adequate coverage, explain the pending course requirement and route the problem for revision.
 
@@ -74,6 +75,12 @@ difficulty. The Orchestrator records an accepted switch and sends the
 selected instructions on the following turn. Resume returns the active
 strategy ID and version. Tutor calls receive relevant evidence and an
 objective-scoped summary once the summary threshold is reached.
+
+The learner API offers a reason to advance when the Tutor's advisory is
+supported by an independent response to a fresh exercise. It preserves the
+active objective until confirmation. A duplicate confirmation replays its
+saved result. A stale objective, assignment revision, or exercise ID
+cannot advance or close the current work.
 
 The API resolves identity from a server-issued session, never from worker inputs
 or a learner ID in a request body. The local LibreChat integration uses the same

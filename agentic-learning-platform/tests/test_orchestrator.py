@@ -117,3 +117,65 @@ def test_saved_strategy_instructions_upgrade_on_a_new_turn(turn_store, tutor):
     assert active.strategy.version == 2 and not active.strategy_changes
     assert tutor.requests[-1].payload.strategy == active.strategy
     assert "without cues" in active.strategy.instructions
+
+
+def test_only_a_fresh_unaided_response_supports_suggesting_advance(turn_store, tutor):
+    service = Orchestrator(turn_store, tutor)
+    key = ("learner-1", "session-1")
+    for number in range(2):
+        start = service.teach_turn(*key, f"start-{number}", LearnerInput(kind="start"))
+        exercise = start.output.pending_exercise
+        practiced = service.teach_turn(*key, f"helped-{number}", LearnerInput(
+            kind="exercise_answer", exercise_id=exercise.id, text="The caller.",
+        ))
+        independent = practiced.output.pending_exercise
+        result = service.teach_turn(*key, f"respond-{number}", LearnerInput(
+            kind="exercise_answer", exercise_id=independent.id,
+            text="The caller passes a valid index. The function returns the value at that index.",
+        ))
+        assert result.output.recommended_next_action.action == "offer_next_objective"
+        suggested = turn_store.sessions[key].advance_suggestion
+        if number == 0:
+            assert suggested is not None and suggested.turn_id == result.references.turn_id
+        else:
+            assert suggested is None
+
+
+def test_reply_without_new_exercise_preserves_saved_exercise(turn_store, tutor):
+    class ReplyOnlyTutor:
+        def teach_turn(self, request):
+            result = tutor.teach_turn(request)
+            return result.model_copy(update={
+                "output": result.output.model_copy(update={"pending_exercise": None}),
+            })
+
+    key = ("learner-1", "session-1")
+    service = Orchestrator(turn_store, tutor)
+    exercise = service.teach_turn(*key, "start", LearnerInput(kind="start")).output.pending_exercise
+    answer = Orchestrator(turn_store, ReplyOnlyTutor()).teach_turn(
+        *key, "question", LearnerInput(kind="message", text="Can you clarify the topic?"),
+    )
+    assert answer.output.pending_exercise == exercise
+    assert turn_store.sessions[key].pending_exercise == exercise
+
+
+def test_tutor_cannot_reuse_an_answered_exercise_id(turn_store, tutor):
+    key = ("learner-1", "session-1")
+    service = Orchestrator(turn_store, tutor)
+    first = service.teach_turn(*key, "start", LearnerInput(kind="start")).output.pending_exercise
+    second = service.teach_turn(*key, "first-answer", LearnerInput(
+        kind="exercise_answer", exercise_id=first.id, text="The caller.",
+    )).output.pending_exercise
+
+    class ReusedExerciseTutor:
+        def teach_turn(self, request):
+            result = tutor.teach_turn(request)
+            return result.model_copy(update={"output": result.output.model_copy(update={
+                "pending_exercise": first.model_copy(update={"prompt": "A different exercise."}),
+            })})
+
+    result = Orchestrator(turn_store, ReusedExerciseTutor()).teach_turn(*key, "second-answer", LearnerInput(
+        kind="exercise_answer", exercise_id=second.id, text="The caller supplies the index.",
+    ))
+    assert result.issue.code == "invalid_output"
+    assert turn_store.sessions[key].pending_exercise == second

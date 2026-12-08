@@ -47,6 +47,8 @@ It returns a learner-facing reply, approved source references, an observation li
 
 Use `different_approach: true` for an explicit learner request to change the approach. A `reconsider_strategy` advisory can name an optional `strategy_id` and gives a reason. The strategy IDs are `guided_practice`, `guided_questioning`, and `worked_example`. Use observation kind `difficulty` for supported difficulty on the assigned objective. A switch requires an explicit request or difficulty across two accepted turns on the objective since the previous switch. The latter requires evidence linked to at least one matching exercise submission. The Orchestrator selects the registered instructions for the next turn.
 
+An `offer_next_objective` advisory concerns the current objective. To surface the suggestion after a fresh unaided response, require a `demonstrated_practice` observation with the matching exercise ID, `independent` assistance provenance, and a substantive basis. Preserve the saved ID, prompt, and recorded assistance for any exercise still pending. A later learner action can confirm moving on even without a suggestion.
+
 ## Assessment actions
 
 | Action | Input | Result |

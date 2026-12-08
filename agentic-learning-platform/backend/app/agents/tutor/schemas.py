@@ -63,7 +63,7 @@ class Observation(Contract):
 
 
 class AdvisoryAction(Contract):
-    action: Literal["continue", "practice", "review", "reconsider_strategy", "offer_assessment"]
+    action: Literal["continue", "practice", "review", "reconsider_strategy", "offer_assessment", "offer_next_objective"]
     objective_ids: tuple[str, ...] = Field(min_length=1)
     reason: str
     strategy_id: str | None = None

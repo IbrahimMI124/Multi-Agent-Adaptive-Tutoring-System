@@ -67,6 +67,13 @@ To exercise a strategy change, ask for a worked example while studying,
 then ask to continue. The second turn uses the saved worked-example strategy.
 Resuming the study session returns the selected strategy and current exercise.
 
+In a course with more than one assigned objective, answer a hinted exercise
+and try the fresh unaided exercise that follows. Ask to move on, then reopen
+the course to check that it resumes at the following objective. For a
+pending exercise, explicitly set it aside if you want to advance before
+answering. After the last objective, confirm the finished assignment through
+the usual finish-study step before assessment.
+
 You can also sign in directly via `POST /auth/session` with the matching
 username and password from `.local/learner-accounts.json`. The API uses a
 revocable, expiring cookie. The API also accepts the session token in a bearer header for server clients

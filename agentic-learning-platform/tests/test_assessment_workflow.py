@@ -49,6 +49,91 @@ def answer(item, text):
     return {"item_id": item["id"], "text": text, "working": "Apply it to the scenario." if text else ""}
 
 
+def test_advancing_objectives_resumes_without_skipping_or_grading(tmp_path):
+    path = tmp_path / "study.db"
+    with TestClient(app_for(path, WorkbenchAssessment())) as learner, TestClient(app_for(path, WorkbenchAssessment())) as other:
+        sign_in(learner, "a")
+        sign_in(other, "b")
+        state = route(learner)
+        session = f"/sessions/{state['session_id']}"
+        advance = session + "/advance-objective"
+        first = post(learner, session+"/turns", "begin", kind="start")["pending_exercise"]
+        posted = post(
+            learner, session+"/turns", "assisted", kind="exercise_answer",
+            exercise_id=first["id"], text="The caller.",
+        )
+        probe = posted["pending_exercise"]
+        assert probe["id"] != first["id"] and probe["prompt"] != first["prompt"]
+        assert not probe["assistance_history"] and posted["next_action"] == "answer_exercise"
+
+        before = {"objective_id": state["objective_id"], "assignment_revision": state["assignment_revision"]}
+        assert other.post(advance, json={"request_id": "foreign", **before}).status_code == 404
+        assert learner.post(advance, json={"request_id": "pending", **before}).status_code == 409
+        assert learner.get(session).json()["pending_exercise"] == probe
+
+        independent = post(
+            learner, session+"/turns", "independent", kind="exercise_answer", exercise_id=probe["id"],
+            text="The caller must supply a valid index. The function returns the value at that index.",
+        )
+        assert independent["next_action"] == "advance_objective"
+        assert independent["advance_suggestion"]["objective_id"] == "spec_parts"
+        saved = learner.get(session).json()
+        assert saved["objective_id"] == "spec_parts" and saved["advance_suggestion"] == independent["advance_suggestion"]
+        advanced = post(learner, advance, "first-advance", **before)
+        assert advanced["objective_id"] == "abstraction" and advanced["assignment_revision"] == 2
+        assert advanced["assignment_objective_ids"] == ["spec_parts", "abstraction"]
+        assert advanced["next_action"] == "teach_turn" and not advanced["course_complete"]
+        cookies = dict(learner.cookies)
+
+    with TestClient(app_for(path, WorkbenchAssessment()), cookies=cookies) as learner:
+        assert learner.get(session).json() == advanced
+        second = post(learner, session+"/turns", "next-objective", kind="start")["pending_exercise"]
+        assert second["objective_id"] == "abstraction"
+        assert post(learner, advance, "first-advance", **before) == advanced
+        assert learner.post(advance, json={"request_id": "stale", **before}).status_code == 409
+        assert learner.post(
+            advance, json={"request_id": "stale-exercise", "objective_id": "abstraction",
+                           "assignment_revision": 2, "set_aside_exercise_id": first["id"]},
+        ).status_code == 409
+        assert learner.get(session).json()["pending_exercise"] == second
+        finished = post(
+            learner, advance, "last", objective_id="abstraction", assignment_revision=2,
+            set_aside_exercise_id=second["id"],
+        )
+        assert finished["objective_id"] is None and finished["next_action"] == "finish_study"
+        assert learner.post(session+"/assessments", json={"request_id": "too-soon"}).status_code == 409
+        confirmed = post(learner, session+"/finish-study", "confirm", assignment_revision=finished["assignment_revision"])
+        assert confirmed["next_action"] == "start_completion_assessment"
+        assert not learner.get("/curricula/1").json()["courses"][1]["available"]
+        formal = post(learner, session+"/assessments", "formal")
+        assert formal["scope"]["objective_ids"] == ["spec_parts", "abstraction"]
+
+
+def test_finishing_a_focused_review_advances_to_verification(tmp_path):
+    with TestClient(app_for(tmp_path / "review.db", WorkbenchAssessment())) as learner:
+        sign_in(learner, "a")
+        initial = route(learner)
+        session = f"/sessions/{initial['session_id']}"
+        post(learner, session+"/finish-study", "confirm", assignment_revision=initial["assignment_revision"])
+        full = post(learner, session+"/assessments", "full")
+        report = post(learner, submit_url(full), "first-grade", answers=[
+            answer(items(full)[0], SPEC), answer(items(full)[1], ""),
+        ])
+        review = learner.get(session).json()
+        assert review["assignment_objective_ids"] == report["review_objective_ids"] == ["abstraction"]
+        practice = post(learner, session+"/turns", "review", kind="start")["pending_exercise"]
+        result = post(
+            learner, session+"/advance-objective", "confirm-review", objective_id=review["objective_id"],
+            assignment_revision=review["assignment_revision"], set_aside_exercise_id=practice["id"],
+        )
+        assert result["objective_id"] is None and result["next_action"] == "finish_study"
+        assert not result["course_complete"] and result["assignment_objective_ids"] == ["abstraction"]
+        ready = post(learner, session+"/finish-study", "done-reviewing", assignment_revision=result["assignment_revision"])
+        assert ready["next_action"] == "start_verification"
+        verify = post(learner, session+"/assessments", "verify", purpose="post_remediation_verification")
+        assert verify["scope"]["objective_ids"] == ["abstraction"]
+
+
 def test_review_verification_and_unlock_via_authenticated_api(tmp_path):
     path = tmp_path / "assessment.db"
     with TestClient(app_for(path, WorkbenchAssessment())) as a:

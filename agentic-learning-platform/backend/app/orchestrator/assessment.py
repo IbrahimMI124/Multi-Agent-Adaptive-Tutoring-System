@@ -45,7 +45,7 @@ class AssessmentWorkflow:
                 return StudyUpdate(issue=Issue(
                     code="conflict", reason="The assignment changed; resume before confirming it",
                 )).model_dump_json()
-            updated = state.model_copy(update={"ready_for_assessment": True})
+            updated = state.model_copy(update={"ready_for_assessment": True, "advance_suggestion": None})
             self.repository.save_study(db, learner_id, updated)
             return StudyUpdate(session=updated).model_dump_json()
 
@@ -73,7 +73,7 @@ class AssessmentWorkflow:
             if state.course_complete:
                 raise CurriculumIssue(Issue(code="conflict", reason="This course is already complete"))
             if selection.purpose != "targeted_check" and not (
-                state.ready_for_assessment or state.objective is None
+                state.ready_for_assessment or not state.assignment
             ):
                 raise CurriculumIssue(Issue(code="conflict", reason="Confirm the current study assignment first"))
             mandatory = tuple(o.id for o in course.objectives if o.priority == "mandatory")
@@ -331,7 +331,9 @@ class AssessmentWorkflow:
         self.repository.save_series(db, learner_id, version, course_id, series.model_copy(update={
             "full_attempt_graded": True, "demonstrated": tuple(sorted(demonstrated)),
         }))
-        updates = dict(ready_for_assessment=False, pending_exercise=None)
+        updates = dict(
+            ready_for_assessment=False, pending_exercise=None, pending_exercise_fresh=False, advance_suggestion=None,
+        )
         if outstanding:
             ids = tuple(o.id for o in outstanding)
             updates.update(

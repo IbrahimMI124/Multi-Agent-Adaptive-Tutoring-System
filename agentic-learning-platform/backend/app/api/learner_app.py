@@ -27,6 +27,7 @@ from ..orchestrator.assessment_state import (
     AssessmentIssueReceipt, Attempt, AttemptStatus, ReportSelection, StartSelection,
 )
 from ..orchestrator.familiarity import FamiliarityReply
+from ..orchestrator.objective_navigation import AdvanceSelection, AdvanceSuggestion
 from ..orchestrator.orchestrator import Orchestrator, TeachingSession
 from ..orchestrator.study import CourseStudy
 from ..orchestrator.workflows import BuildSelection, CurriculumWorkflow, Preview, Roadmap
@@ -34,7 +35,7 @@ from .users import LearnerSessions
 
 NextStudyAction = Literal[
     "answer_exercise", "teach_turn", "respond_to_familiarity", "start_completion_assessment",
-    "start_verification", "resume_assessment", "course_complete",
+    "start_verification", "resume_assessment", "course_complete", "advance_objective", "finish_study",
 ]
 
 
@@ -66,6 +67,10 @@ class TurnBody(Mutation, LearnerInput):
 
 class FinishBody(Mutation):
     assignment_revision: int = Field(ge=1)
+
+
+class AdvanceBody(Mutation, AdvanceSelection):
+    pass
 
 
 class StartBody(Mutation, StartSelection):
@@ -141,6 +146,7 @@ class StudyView(Contract):
     strategy_version: int
     recent_turns: tuple[TranscriptTurn, ...]
     pending_exercise: Exercise | None
+    advance_suggestion: AdvanceSuggestion | None
     familiarity_question: FamiliarityQuestion | None
     familiarity_note: str | None
     skipped_instruction_objective_ids: tuple[str, ...]
@@ -160,6 +166,7 @@ class TurnView(Contract):
     reply: str
     source_references: tuple[SourceReference, ...]
     pending_exercise: Exercise | None
+    advance_suggestion: AdvanceSuggestion | None
     next_action: NextStudyAction
 
 
@@ -174,8 +181,12 @@ def public_study(state: TeachingSession, active_attempt_id: str | None = None) -
         next_action = "course_complete"
     elif state.familiarity_question is not None:
         next_action = "respond_to_familiarity"
-    elif state.ready_for_assessment or state.objective is None:
+    elif state.ready_for_assessment or not state.assignment:
         next_action = "start_verification" if state.remediation else "start_completion_assessment"
+    elif state.instruction_finished:
+        next_action = "finish_study"
+    elif state.advance_suggestion is not None:
+        next_action = "advance_objective"
     else:
         next_action = next_study_action(state.pending_exercise)
     return StudyView(
@@ -185,6 +196,7 @@ def public_study(state: TeachingSession, active_attempt_id: str | None = None) -
         assignment_revision=state.assignment_revision, strategy_id=state.strategy.id,
         strategy_version=state.strategy.version, recent_turns=state.context.transcript[-8:],
         pending_exercise=state.pending_exercise, familiarity_question=state.familiarity_question,
+        advance_suggestion=state.advance_suggestion if next_action == "advance_objective" else None,
         familiarity_note=state.familiarity_note,
         skipped_instruction_objective_ids=state.skipped_instruction_objective_ids,
         active_attempt_id=active_attempt_id, course_complete=state.course_complete, next_action=next_action,
@@ -281,11 +293,22 @@ def create_learner_app(
         turn_id = result.references.turn_id
         if output is None or turn_id is None:
             raise CurriculumIssue(Issue(code="invalid_output", reason="Tutor reply is missing its turn reference"))
+        suggestion = None
+        if output.recommended_next_action.action == "offer_next_objective":
+            state = study_view(learner_id, study.resume_session(learner_id, session_id))
+            if state.advance_suggestion and state.advance_suggestion.turn_id == turn_id:
+                suggestion = state.advance_suggestion
         return TurnView(
             turn_id=turn_id, objective_id=output.objective_id, reply=output.reply,
             source_references=output.source_references, pending_exercise=output.pending_exercise,
-            next_action=next_study_action(output.pending_exercise),
+            advance_suggestion=suggestion,
+            next_action="advance_objective" if suggestion else next_study_action(output.pending_exercise),
         )
+
+    @app.post("/sessions/{session_id}/advance-objective")
+    def advance(session_id: str, body: AdvanceBody, learner_id: str = learner) -> StudyView:
+        selection = AdvanceSelection.model_validate(body.model_dump(exclude={"request_id"}))
+        return study_view(learner_id, study.advance_objective(learner_id, body.request_id, session_id, selection))
 
     @app.post("/sessions/{session_id}/finish-study")
     def finish(session_id: str, body: FinishBody, learner_id: str = learner) -> StudyView:

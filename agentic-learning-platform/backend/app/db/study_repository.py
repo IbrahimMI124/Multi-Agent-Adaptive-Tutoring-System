@@ -55,6 +55,13 @@ class StudyRepository:
             raise CurriculumIssue(Issue(code="invalid_reference", reason="Study session is unavailable"))
         return TeachingSession.model_validate_json(row["session_json"])
 
+    @staticmethod
+    def _save_session(db: sqlite3.Connection, learner_id: str, session: TeachingSession) -> None:
+        db.execute(
+            "UPDATE study_sessions SET session_json = ? WHERE learner_id = ? AND session_id = ?",
+            (session.model_dump_json(), learner_id, session.context.session_id),
+        )
+
     def open(
         self, learner_id: str, request_id: str, version: int, course_id: str,
         build: Callable[[PublishedCurriculum, frozenset[str]], TeachingSession],
@@ -109,6 +116,26 @@ class StudyRepository:
         with self.operations.database.transaction() as db:
             return self._get_session(db, learner_id, session_id)
 
+    def advance(
+        self, learner_id: str, request_id: str, session_id: str, inputs: dict,
+        update: Callable[[TeachingSession, CurriculumProposal], TeachingSession],
+    ) -> TeachingSession:
+        def accept(db: sqlite3.Connection) -> str:
+            state = self._get_session(db, learner_id, session_id)
+            version = state.context.curriculum_version
+            active = self._active_curriculum(db, learner_id, version)
+            if self.active_attempt(db, learner_id, version):
+                raise CurriculumIssue(Issue(code="conflict", reason="Finish or close the active assessment first"))
+            proposal = CurriculumProposal.model_validate_json(active["proposal_json"])
+            advanced = update(state, proposal)
+            self._save_session(db, learner_id, advanced)
+            return advanced.model_dump_json()
+
+        saved = self.operations.record(
+            learner_id, request_id, "advance_objective", json.dumps((session_id, inputs)), accept,
+        )
+        return TeachingSession.model_validate_json(saved)
+
     def reserve_familiarity(
         self, learner_id: str, session_id: str, request_id: str, inputs: dict,
     ) -> Operation:
@@ -136,10 +163,7 @@ class StudyRepository:
                     code="conflict", reason="The study session changed; resume it before answering again",
                 )).model_dump_json()
             if outcome.session is not None:
-                db.execute(
-                    "UPDATE study_sessions SET session_json = ? WHERE learner_id = ? AND session_id = ?",
-                    (outcome.session.model_dump_json(), claim.learner_id, session_id),
-                )
+                self._save_session(db, claim.learner_id, outcome.session)
             return outcome.model_dump_json()
 
         saved = self.operations.apply(claim, accept)
@@ -181,7 +205,10 @@ class StudyRepository:
             if session.familiarity_question is not None:
                 raise CurriculumIssue(Issue(code="conflict", reason="Answer or skip the pending familiarity question first"))
             if session.objective is None:
-                raise CurriculumIssue(Issue(code="conflict", reason="Instruction was skipped; proceed to completion assessment"))
+                reason = "Confirm the finished assignment" if session.instruction_finished else (
+                    "Instruction was skipped. Proceed to completion assessment."
+                )
+                raise CurriculumIssue(Issue(code="conflict", reason=reason))
             try:
                 request = build(session)
             except ValueError as exc:
@@ -221,10 +248,7 @@ class StudyRepository:
             if result.issue is not None and result.issue.retryable:
                 return None
             if updated is not None:
-                db.execute(
-                    "UPDATE study_sessions SET session_json = ? WHERE learner_id = ? AND session_id = ?",
-                    (updated.model_dump_json(), learner_id, session_id),
-                )
+                self._save_session(db, learner_id, updated)
             return result.model_dump_json()
 
         saved = self.operations.apply(operation, accept)

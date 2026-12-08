@@ -310,6 +310,61 @@
         }
       }
     },
+    "/sessions/{session_id}/advance-objective": {
+      "post": {
+        "operationId": "advance_objective",
+        "summary": "Confirm moving on from the current study or review objective",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Saved session ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The saved next objective or the action to finish the assignment"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Use the same ID and inputs on retry."
+                  },
+                  "assignment_revision": {
+                    "type": "integer",
+                    "description": "The current saved assignment revision."
+                  },
+                  "objective_id": {
+                    "type": "string",
+                    "description": "The exact saved active objective ID."
+                  },
+                  "set_aside_exercise_id": {
+                    "type": "string",
+                    "description": "The exact pending exercise ID, only when the learner explicitly chooses to set it aside."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "assignment_revision",
+                  "objective_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/sessions/{session_id}/finish-study": {
       "post": {
         "operationId": "finish_study",

@@ -24,6 +24,8 @@ Bastani et al.'s high-school math experiment found that learners using a general
 
 The workbench can accept an explicit learner request for a supported switch. For a switch based on difficulty, require difficulty on two accepted turns for the same objective since the prior switch, with at least one observation tied to a submitted exercise response. Multiple observations from one turn count once. The number of turns is a local rule to calibrate.
 
+For an instructional move, use a supported observation on fresh unaided practice to explain a suggestion. The learner confirms moving on in the saved assignment. Treat the response as formative evidence, and use formal assessment for course clearance. The workbench tracks exact prompt repeats after normalizing text. Course reviewers still evaluate whether real tasks ask for meaningfully new work.
+
 ## How assessment supports course decisions
 
 Use evidence-centered design. State what the learner should be able to do, specify the features of a response that would support that claim, then design a task that elicits those features at the published depth. To assess abstraction, for example, give a new interface scenario and ask the learner to justify which behavior callers can still rely on. Score the justification and accept valid alternative reasoning. [Mislevy, Almond and Lukas, 2003](https://onlinelibrary.wiley.com/doi/10.1002/j.2333-8504.2003.tb01908.x)

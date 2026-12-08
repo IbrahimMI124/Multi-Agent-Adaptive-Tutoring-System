@@ -6,13 +6,15 @@ from ..agents.learning_context.schemas import ContextRecord
 from ..agents.planner.agent import Planner
 from ..agents.planner.schemas import FamiliarityAnswer
 from ..contracts.common import Issue
-from ..contracts.models import PublishedCurriculum, StudyRecommendation
+from ..contracts.models import CurriculumProposal, PublishedCurriculum, StudyRecommendation
 from ..db.repositories import CurriculumIssue
 from ..db.study_repository import StudyRepository, StudyUpdate
 from .familiarity import FALLBACK, FamiliarityReply, as_planned, record_answer, run_familiarity
+from .objective_navigation import AdvanceSelection
 from .orchestrator import TeachingSession
 from .pedagogy import GUIDED_PRACTICE
 from .workflows import prerequisite_blockers
+
 
 class CourseStudy:
     def __init__(self, repository: StudyRepository, planner: Planner | None = None):
@@ -89,6 +91,42 @@ class CourseStudy:
             return as_planned(state, FALLBACK)
         curriculum = self.repository.operations.get(learner_id, state.context.curriculum_version)
         return run_familiarity(self.planner, request_id, state, curriculum, answer)
+
+    def advance_objective(
+        self, learner_id: str, request_id: str, session_id: str, selection: AdvanceSelection,
+    ) -> TeachingSession:
+        def advance(state: TeachingSession, proposal: CurriculumProposal) -> TeachingSession:
+            if state.familiarity_question is not None or state.course_complete:
+                raise CurriculumIssue(Issue(code="conflict", reason="There is no open objective to advance"))
+            if (
+                state.objective is None or state.objective.id != selection.objective_id
+                or state.assignment_revision != selection.assignment_revision
+            ):
+                raise CurriculumIssue(Issue(code="conflict", reason="The active objective changed. Resume study first."))
+            pending_id = state.pending_exercise.id if state.pending_exercise else None
+            if pending_id != selection.set_aside_exercise_id:
+                raise CurriculumIssue(Issue(
+                    code="conflict", reason="Answer the current exercise or explicitly set aside its saved ID",
+                ))
+
+            course = next(c for c in proposal.courses if c.id == state.context.course_id)
+            assigned = {
+                oid for recommendation in state.assignment
+                if recommendation.course_id == course.id and recommendation.action in ("study", "review")
+                for oid in recommendation.objective_ids
+            }
+            ordered = [objective for objective in course.objectives if objective.id in assigned]
+            current_index = next((i for i, objective in enumerate(ordered) if objective.id == state.objective.id), None)
+            if current_index is None:
+                raise CurriculumIssue(Issue(code="conflict", reason="The active objective is outside the saved assignment"))
+            next_objective = next(iter(ordered[current_index + 1:]), None)
+            return state.model_copy(update={
+                "objective": next_objective, "assignment_revision": state.assignment_revision + 1,
+                "pending_exercise": None, "pending_exercise_fresh": False, "advance_suggestion": None,
+                "ready_for_assessment": False,
+            })
+
+        return self.repository.advance(learner_id, request_id, session_id, selection.model_dump(), advance)
 
     def resume_session(self, learner_id: str, session_id: str) -> TeachingSession:
         return self.repository.resume(learner_id, session_id)

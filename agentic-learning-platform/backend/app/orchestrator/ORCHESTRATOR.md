@@ -103,17 +103,7 @@ turns or 12,000 characters. It stores bounded excerpts and a cursor. Later
 Tutor requests carry that summary and subsequent scoped turns alongside
 the latest relevant structured evidence.
 
-## Further implementation order
-
-1. **Objective navigation.** Advance through the remaining assigned objectives
-   in syllabus order and persist the active objective across resume. See the
-   next section for the transition and acceptance cases.
-2. **Replan.** Publish another version, preserve history and scoped evidence,
-   and prevent old operations from changing active progress.
-3. **Worker integration.** Replace the deterministic adapters behind their
-   existing contracts and rerun the workflow tests and LibreChat checks.
-
-### Next slice: moving between assigned objectives
+## Implemented objective navigation
 
 Before suggesting that the learner move on after assisted practice, the Tutor
 offers a fresh unaided task and reports what the learner could do. The
@@ -132,3 +122,10 @@ fresh unaided task available, a confirmed advance survives resume, and
 duplicate or stale requests cannot advance twice or close a newer exercise.
 Cover both an ordinary assignment and a focused review assignment. Confirm
 that completing instruction leaves the course awaiting its formal result.
+
+## Further implementation order
+
+1. **Replan.** Publish another version, preserve history and scoped evidence,
+   and prevent old operations from changing active progress.
+2. **Worker integration.** Replace the deterministic adapters behind their
+   existing contracts and rerun the workflow tests and LibreChat checks.

@@ -77,3 +77,9 @@ and the reason and signal for the switch. Objective summaries keep their
 own revisions and transcript cursors under the private context record.
 The Tutor result, strategy update, summary, and scoped evidence are
 committed through the same accepted turn.
+
+The session also tracks previously shown exercise IDs and practice prompts
+by objective, and whether the pending exercise was fresh when offered. A confirmed advance
+persists the next assigned objective and an incremented assignment
+revision together with its replay result. After the last objective, the
+active objective is empty and the assignment stays available for finish-study.

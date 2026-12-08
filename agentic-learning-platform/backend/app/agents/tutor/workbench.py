@@ -29,6 +29,24 @@ ACTIVITIES = {
     ),
 }
 
+INDEPENDENT_TASKS = {
+    "spec_parts": (
+        "A lookup accepts a valid index and returns the value at that index. "
+        "Explain what the caller must establish and what the function promises.",
+        (("caller",), ("index",), ("value",)),
+    ),
+    "abstraction": (
+        "An API changes its transport from HTTP to a local socket. "
+        "What can callers rely on if its public contract is preserved? Explain.",
+        (("contract",), ("behavior", "behaviour"), ("implementation", "transport")),
+    ),
+    "justify_choice": (
+        "A mobile app can write offline and sync later or wait for each server reply. "
+        "Explain which option you would choose when connectivity is intermittent.",
+        (("offline",), ("sync",), ("delay", "conflict", "stale", "connectivity")),
+    ),
+}
+
 
 class WorkbenchTutor:
     def teach_turn(self, request: TeachRequest) -> TeachResult:
@@ -51,13 +69,29 @@ class WorkbenchTutor:
         assert turn_id is not None
         if attempt.kind == "exercise_answer" and pending is not None and not unable_to_start:
             history = pending.assistance_history
+            assistance = "worked_example" if "worked_example" in history else "hinted" if history else "independent"
+            probe = INDEPENDENT_TASKS.get(objective_id)
+            demonstrated = (
+                assistance == "independent" and probe is not None and pending.prompt == probe[0]
+                and all(any(word in message for word in group) for group in probe[1])
+            )
             observations = (Observation(
                 objective_id=objective_id, turn_id=turn_id, exercise_id=attempt.exercise_id,
-                kind="answered_practice", evidence="The learner provided an explanation for the fixture exercise.",
-                assistance="worked_example" if "worked_example" in history else "hinted" if history else "independent",
+                kind="demonstrated_practice" if demonstrated else "answered_practice",
+                evidence="The response included the expected elements of the fixture task." if demonstrated
+                else "The learner provided an explanation for the fixture exercise.",
+                assistance=assistance,
             ),)
             reply = "Now explain the same distinction using a different example."
             pending = None
+            if demonstrated:
+                reply = "Your independent response addressed this practice task."
+                advice = AdvisoryAction(
+                    action="offer_next_objective", objective_ids=(objective_id,),
+                    reason="Your independent response covered the main points of the practice task.",
+                )
+            elif history:
+                reply, pending = self._practice(request, None, independent=True)
         elif attempt.different_approach or difficulty:
             reply = "Let's try a different approach next." if attempt.different_approach else (
                 "Let's take this one step at a time. Which part is giving you trouble?"
@@ -66,9 +100,9 @@ class WorkbenchTutor:
             turn.strategy.id not in ("worked_example", "guided_questioning")
             and turn.context.evidence and turn.context.evidence[-1].assistance == "hinted"
         ):
-            reply, pending = self._practice(request, independent=True)
+            reply, pending = self._practice(request, pending, independent=True)
         else:
-            reply, pending = self._practice(request)
+            reply, pending = self._practice(request, pending)
 
         if difficulty:
             observations = (*observations, Observation(
@@ -98,7 +132,7 @@ class WorkbenchTutor:
         )
 
     @staticmethod
-    def _practice(request: TeachRequest, *, independent: bool = False) -> tuple[str, Exercise]:
+    def _practice(request: TeachRequest, exercise: Exercise | None, *, independent: bool = False) -> tuple[str, Exercise]:
         turn = request.payload
         objective = turn.objective
         hint, prompt, example, example_prompt, question = ACTIVITIES.get(objective.id, (
@@ -108,14 +142,16 @@ class WorkbenchTutor:
             "What information would you need to take the first step?",
         ))
         if independent:
-            reply, prompt, assistance = "Try a new example independently before asking for another hint.", example_prompt, None
+            probe = INDEPENDENT_TASKS.get(objective.id)
+            prompt = probe[0] if probe else example_prompt
+            reply = "Try a new example independently before asking for another hint."
+            assistance = None
         elif turn.strategy.id == "worked_example":
             reply, prompt, assistance = example, example_prompt, "worked_example"
         elif turn.strategy.id == "guided_questioning":
             reply, prompt, assistance = question, question, "hinted"
         else:
             reply, assistance = f"Try this practice exercise. Hint: {hint}", "hinted"
-        exercise = turn.pending_exercise
         if exercise is None:
             exercise = Exercise(
                 id=f"{request.references.turn_id}-exercise", objective_id=objective.id,
