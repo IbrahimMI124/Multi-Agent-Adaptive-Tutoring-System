@@ -13,3 +13,5 @@ An owned attempt row stores its indexed state, presentation, private snapshot, a
 Assessment recovery records which original operation a retry refers to. That operation keeps its frozen payload. Abandonment settles the attempt and unfinished preparation together. An issue row includes the learner, attempt and item, reason, review status, and creation time. The receipt and issue are committed together.
 
 The saved session stores active versioned teaching instructions and the history of accepted switches. A switch records its objective, turn, reason, and signal. Objective summaries have their own revisions and cursors. The accepted result, context and strategy changes commit together.
+
+The session saves exercise IDs, known practice prompt fingerprints, and whether the pending practice was fresh. A revision change and the advance result commit together. The final move clears the active objective and preserves the assignment for finish-study confirmation.

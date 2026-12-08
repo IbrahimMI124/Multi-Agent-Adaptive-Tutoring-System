@@ -21,3 +21,5 @@ The API additionally confirms a saved study revision, starts completion or an el
 Retry and abandon accept a request ID and the owned attempt ID. Retry returns the current attempt. Abandon returns the closed attempt and the latest public study view. Reporting takes the exact item ID and the learner’s reason, then returns a pending review receipt.
 
 Each objective result based on exactly one item includes a public note explaining that limited coverage.
+
+The objective-advance route takes the saved assignment revision, current objective ID, and an optional exact exercise ID when the learner sets it aside. It returns the remaining study action. A turn and resume surface a suggestion only while the accepted suggestion applies. When all assigned instruction is complete, study offers finish-study confirmation.

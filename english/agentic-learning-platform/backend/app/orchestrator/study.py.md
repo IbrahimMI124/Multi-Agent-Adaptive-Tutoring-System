@@ -11,3 +11,5 @@ For an opt-in, prepare the same default assignment and let the Planner provide t
 Course entry now receives a set of owned, versioned completed prerequisites. The same calculation used for the roadmap admits successors only when their blockers are satisfied.
 
 New study sessions use the guided-practice instructions from the Orchestrator’s strategy registry. Reopening restores any accepted switch and summary already saved.
+
+Advance after matching the saved revision and current objective. If the learner sets aside unfinished work, require its exact pending exercise ID. Select the next objective in syllabus order from the current study or review assignment and increment the revision. Clear the last objective when its instruction ends and retain the assignment for confirmation.

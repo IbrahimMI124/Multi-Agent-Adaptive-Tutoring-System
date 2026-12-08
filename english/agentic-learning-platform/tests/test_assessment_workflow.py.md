@@ -9,3 +9,5 @@
 Interrupt grading, reopen the service with the same database, and wait for the original lease to become reclaimable. Verify identical saved inputs and completion on retry. Report an owned item, replay its receipt, reject altered and foreign requests, and verify the record survives reopening. Abandon an unsubmitted attempt, check the original exercise returns, and confirm a fresh attempt remains possible. Abandon while a preparation worker is blocked and verify its late result cannot reopen the attempt.
 
 Confirm the learner sees the one-item coverage note. Reject a complete-looking worker report if a judgment points to a different saved answer.
+
+Exercise both normal assignment and focused review. Verify a fresh unaided task after hinted practice and an accepted suggestion after a matching response. Reopen the database and confirm the second objective, deny foreign and stale advances, and check replay leaves the newer exercise intact. Verify the last objective waits for finish-study, and focused review leads to verification of only the missed objective.

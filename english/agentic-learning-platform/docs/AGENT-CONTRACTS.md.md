@@ -7,3 +7,5 @@ A learner request to change teaching sets the different-approach flag. A reconsi
 Assessment preparation receives authorized scope, syllabus, policy, and exclusions and returns the public presentation and private snapshot. Grading uses that snapshot and frozen submission. The validated outcomes and objective evidence feed the course-completion rules.
 
 When difficulty drives a strategy switch, link at least one accepted observation to the learner’s matching exercise submission. Every criterion judgment points to the exact frozen response by item ID, including a blank.
+
+A Tutor advisory to move on refers to the current objective and cites a demonstrated independent response to the matching fresh exercise. Preserve pending work and previously logged assistance. The learner confirms whether to advance.

@@ -11,3 +11,5 @@ Four assessment tools confirm a saved assignment revision, start an attempt, rea
 Three recovery tools accept a saved attempt ID and a new action request ID. Retry recovers the frozen operation on the server. Abandon returns the closed attempt and restored study. Report also takes the exact item ID and learner’s reason.
 
 The teaching tool uses different_approach only when the learner explicitly asks for another teaching approach.
+
+The objective-advance tool takes a session ID, request ID, saved revision, and exact active objective ID. It accepts a pending exercise ID when the learner explicitly wants to set it aside and returns the saved next study action.

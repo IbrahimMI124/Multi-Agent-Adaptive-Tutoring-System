@@ -13,3 +13,5 @@ Finish the current assignment, then open the completion assessment. The learner 
 Ask the authenticated agent to retry a saved attempt after an interruption, report a question with a concrete reason, or abandon before submitting. It returns the current attempt, report reference, or saved study assignment respectively.
 
 To exercise the switch in LibreChat, ask for a worked example while studying and then ask to continue. The second teaching turn uses the saved approach. Resume shows the strategy ID and exact outstanding exercise.
+
+Answer a hinted exercise and try the fresh unaided task that follows. Confirm moving on, then reopen the course to verify the next saved objective. Explicitly set aside an unfinished exercise if desired. Confirm the finished assignment before assessment.
