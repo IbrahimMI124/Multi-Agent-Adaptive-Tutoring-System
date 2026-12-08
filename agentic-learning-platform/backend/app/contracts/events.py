@@ -20,12 +20,13 @@ class Evidence(Contract):
     status: str
     basis: str
     assistance: Assistance | None = None
+    exercise_id: str | None = None
     corrects_ids: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def assistance_is_practice_provenance(self):
-        if self.assistance is not None and self.kind != "tutor_observation":
-            raise ValueError("Assistance applies to Tutor observations")
+        if (self.assistance is not None or self.exercise_id is not None) and self.kind != "tutor_observation":
+            raise ValueError("Practice provenance applies to Tutor observations")
         return self
 
 

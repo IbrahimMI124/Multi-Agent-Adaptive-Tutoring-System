@@ -1,0 +1,49 @@
+# Research basis for teaching and assessment
+
+Use these decisions with the [Tutor](../../TUTOR.md), [Orchestrator](../../LEARNING_ORCHESTRATOR.md), and [Assessment](../../ASSESSMENT.md) specifications. The workbench tests the flow with fixtures. Evaluating learning and the accuracy of real grades requires evidence from the intended course and learners.
+
+## How the Orchestrator directs teaching
+
+Give the Tutor one assigned objective, the current exercise, the help already given, the learner's work on the objective, and the selected instructions. The Tutor interprets the work and recommends a move. The Orchestrator validates a durable switch and saves the reason, qualifying evidence IDs, and selected strategy version. The next turn uses those instructions.
+
+| What the learner shows | Teaching move | Evidence for the following decision |
+| --- | --- | --- |
+| Prior knowledge is unclear, or the learner says they are stuck | Ask a focused question or invite a short first attempt. | Which part the learner can explain or attempt. Preserve the origin of self-reports and observed work. |
+| The learner starts but struggles at a step | Give the smallest useful hint and let them try again. | Which step succeeds and what help they used. |
+| The learner cannot start, or difficulty persists through practice | Work through an analogous problem. Ask why a key step works, then leave part for the learner to complete. | The explanation and response as support is reduced. |
+| The learner succeeds with a hint or example | Offer a fresh task without cues. | Independent performance to inform instruction and readiness. |
+| The learner asks to change the approach | Consider the named supported strategy and preserve the current exercise. | The learner's preference and their response on the next turn. |
+
+Contingent scaffolding and worked-example experiments support the sequence from help, through self-explanation, to independent practice. These experiments concern particular tasks and populations. Cognitive Tutors tie focused feedback to observed steps in a learner's work. In this system, those findings motivate looking at the work and its assistance before selecting a move. [Wood, Bruner and Ross, 1976](https://doi.org/10.1111/j.1469-7610.1976.tb00381.x) · [Atkinson, Renkl and Merrill, 2003](https://doi.org/10.1037/0022-0663.95.4.774) · [Anderson et al., 1995](https://doi.org/10.1207/s15327809jls0402_2)
+
+Tutor CoPilot's field experiment gave human tutors access to AI suggestions and found more guiding questions and better topic mastery in that setting. StratL used a transition graph to steer an LLM tutor across turns. Its small field study measured adherence to the chosen strategy. These motivate explicit teaching instructions and inspectable turn decisions in our architecture. [Wang et al., Tutor CoPilot](https://arxiv.org/abs/2410.03017) · [StratL field study](https://aclanthology.org/2025.findings-acl.1348/)
+
+MultiTutor provides an example of assigning distinct tasks to specialist agents. Its evaluation focused on qualities of the generated materials. For evidence on learning outcomes, an adaptive Python tutoring field experiment reported gains on an unaided final exam over fixed sequencing. That working paper motivates evaluating sequencing in our own courses. [Sun and Tai, MultiTutor](https://proceedings.mlr.press/v273/sun25a.html) · [Chung et al., adaptive Python tutoring](https://doi.org/10.2139/ssrn.6423358)
+
+Bastani et al.'s high-school math experiment found that learners using a general chat interface did better during practice and worse on the unaided exam. The guarded tutor largely removed the exam penalty in that setting. Use new unaided work to evaluate learning and measure delayed retention or transfer where feasible. [Bastani et al., 2025](https://doi.org/10.1073/pnas.2422633122) · [Butler, 2010](https://doi.org/10.1037/a0019902)
+
+The workbench can accept an explicit learner request for a supported switch. For a switch based on difficulty, require difficulty on two accepted turns for the same objective since the prior switch, with at least one observation tied to a submitted exercise response. Multiple observations from one turn count once. The number of turns is a local rule to calibrate.
+
+## How assessment supports course decisions
+
+Use evidence-centered design. State what the learner should be able to do, specify the features of a response that would support that claim, then design a task that elicits those features at the published depth. To assess abstraction, for example, give a new interface scenario and ask the learner to justify which behavior callers can still rely on. Score the justification and accept valid alternative reasoning. [Mislevy, Almond and Lukas, 2003](https://onlinelibrary.wiley.com/doi/10.1002/j.2333-8504.2003.tb01908.x)
+
+| Decision | Evidence and limits |
+| --- | --- |
+| Give feedback or recommend review | Use specific feedback from a scoped observation or targeted check. Give a concrete next step and retain the practice assistance record. |
+| Offer course assessment | Use the saved assignment and the learner's readiness confirmation. A familiarity skip affects instruction. Course assessment still covers all mandatory objectives. |
+| Record course completion | Require eligible completion or verification evidence on every mandatory objective in the series. Link each judgment to its saved criterion and submitted item. Show when an objective rests on one item. |
+| Verify after review | Use a materially fresh task with comparable reasoning demands. Verify only the remaining objectives and preserve earlier eligible evidence in the series. |
+| Handle an ambiguous response or task | Use the inconclusive path when required evidence cannot be scored and preserve the reason for review. Keep scoring uncertainty distinct from a wrong or blank answer. |
+
+Track task coverage, scoring agreement, and accessibility for each intended use. One item per objective is the workbench floor. Claims about broader mastery require course-specific sampling and validation. The app withholds in-app tutoring during a live assessment. The learner's submitted work is unproctored and outside assistance is unknown. [AERA, APA and NCME Standards](https://www.testingstandards.net/uploads/7/6/6/4/76643089/standards_2014edition.pdf)
+
+For a grading worker, freeze the task, rubric, policy, and submission before scoring. Evaluate criterion-level agreement with human-reviewed responses for each supported format. Include valid alternatives, ambiguous answers, and cases where a different judgment changes clearance. Inspect disagreement, test replay, and route unresolved cases to the review workflow. Published results with a particular rubric inform this evaluation design. [Criterion-based grading study](https://doi.org/10.1038/s41539-024-00291-1)
+
+## Development and validation cases
+
+- Replay a difficulty report and show it contributes once. Check that chat-only difficulty prompts support and that a durable switch for difficulty cites an actual exercise response.
+- Verify that hinted, worked-example-assisted, and independent practice retain distinct provenance and reach only the relevant Tutor objective.
+- Give a saved assessment judgment a different answer reference. Reject it and keep prerequisites pending. Check the one-item coverage note and private rubric boundary.
+- Have course reviewers check alignment, accessibility, and material novelty. Compare grades with independently reviewed responses and inspect disagreements that change progression.
+- In an educational pilot, compare strategy selection against a fixed baseline and measure new unaided work and delayed retention. Report the result for that course and cohort.

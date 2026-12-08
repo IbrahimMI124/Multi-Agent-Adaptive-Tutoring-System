@@ -17,7 +17,7 @@ from ..agents.tutor.schemas import (
 from ..contracts.common import Contract, Issue, References
 from ..contracts.events import Evidence, TranscriptTurn
 from ..contracts.models import Objective, StudyRecommendation
-from .pedagogy import StrategyChange, select_strategy
+from .pedagogy import StrategyChange, current_instructions, select_strategy
 
 
 class TeachingSession(Contract):
@@ -100,7 +100,7 @@ class Orchestrator:
                 ),
                 payload=TeachInput(
                     objective=objective, assignment=session.assignment,
-                    assignment_revision=session.assignment_revision, strategy=session.strategy,
+                    assignment_revision=session.assignment_revision, strategy=current_instructions(session.strategy),
                     context=tutor_snapshot(session.context, frozenset({objective.id})),
                     learner_input=learner_input, pending_exercise=session.pending_exercise,
                     remediation=session.remediation, approved_sources=objective.sources,
@@ -161,18 +161,19 @@ class Orchestrator:
                 course_id=session.context.course_id, curriculum_version=session.context.curriculum_version,
                 objective_id=objective_id, status=observation.kind, basis=observation.evidence,
                 assistance=observation.assistance,
+                exercise_id=observation.exercise_id if learner_input.kind == "exercise_answer" else None,
             )
             for i, observation in enumerate(output.observations)
         )
         context = append_turn(session.context, turn, evidence)
         change = select_strategy(
-            context, session.strategy, session.strategy_changes,
+            context, request.payload.strategy, session.strategy_changes,
             output.recommended_next_action, learner_input.different_approach,
         )
         updated = session.model_copy(update={
             "context": refresh_summary(context, objective_id),
             "pending_exercise": output.pending_exercise,
-            "strategy": change.selected if change else session.strategy,
+            "strategy": change.selected if change else request.payload.strategy,
             "strategy_changes": (*session.strategy_changes, change) if change else session.strategy_changes,
         })
         return self.store.finish_turn(learner_id, claim, result, updated)

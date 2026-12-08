@@ -6,6 +6,8 @@ The Assessment Engine prepares and grades attempts for the Learning Orchestrator
 
 Produce criterion-referenced evidence of what a learner can demonstrate on published course objectives. Support course completion, targeted checks during learning, and fresh verification after review.
 
+Apply the [research basis for assessment](agentic-learning-platform/docs/PEDAGOGY-AND-ASSESSMENT.md#how-assessment-supports-course-decisions) when designing items, judging responses, and reporting the limits of the evidence.
+
 ## 2. Responsibilities
 
 - Prepare an assessment for the purpose and objective set supplied by the Curator.
@@ -40,6 +42,8 @@ Preparation receives the attempt ID and purpose, plan and course, in-scope objec
 ## 6. Output Contracts
 
 Preparation returns ordered learner-facing prompts and a private snapshot containing all saved prompts, objective scope, criteria, keys, policy version, required offline grounding, and attempt references. Grading returns purpose, scope, outcome, criterion judgments, linked evidence by objective, and feedback. Record coverage limits and the provenance of each key. A failure returns a structured issue tied to the request and affected records. [Assessment payloads](agentic-learning-platform/docs/AGENT-CONTRACTS.md#assessment-actions)
+
+Each judgment refers to the exact item in the frozen submission, including an explicit blank. Report single-item evidence as limited to that item and objective.
 
 ## 7. Internal Workflow
 

@@ -38,13 +38,18 @@ class WorkbenchTutor:
         pending = turn.pending_exercise
         attempt = turn.learner_input
         message = attempt.text.lower().replace("’", "'")
-        difficulty = attempt.kind == "message" and any(
-            phrase in message for phrase in ("i'm stuck", "i am stuck", "don't understand", "still confused")
+        unable_to_start = attempt.kind == "exercise_answer" and message.strip(" .!?") in {
+            "i don't know", "i'm stuck", "i am stuck",
+        }
+        difficulty = unable_to_start or (
+            attempt.kind == "message" and any(
+                phrase in message for phrase in ("i'm stuck", "i am stuck", "don't understand", "still confused")
+            )
         )
         advice = AdvisoryAction(action="practice", objective_ids=(objective_id,), reason="Exercise the current objective.")
         turn_id = request.references.turn_id
         assert turn_id is not None
-        if attempt.kind == "exercise_answer" and pending is not None:
+        if attempt.kind == "exercise_answer" and pending is not None and not unable_to_start:
             history = pending.assistance_history
             observations = (Observation(
                 objective_id=objective_id, turn_id=turn_id, exercise_id=attempt.exercise_id,
@@ -68,6 +73,7 @@ class WorkbenchTutor:
         if difficulty:
             observations = (*observations, Observation(
                 objective_id=objective_id, turn_id=turn_id, kind="difficulty", evidence=attempt.text,
+                exercise_id=attempt.exercise_id if unable_to_start else None,
             ))
         if attempt.different_approach or difficulty:
             selected = "guided_questioning" if turn.strategy.id == "worked_example" else "worked_example"

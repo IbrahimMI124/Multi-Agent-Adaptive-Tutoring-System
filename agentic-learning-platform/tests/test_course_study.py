@@ -150,7 +150,7 @@ def test_requested_strategy_survives_restart_and_applies_to_next_turn(published,
     change, = resumed.strategy_changes
     assert change.signal == "learner_request" and change.turn_id == advice.references.turn_id
     assert resumed.strategy.id == "worked_example" and resumed.strategy == change.selected
-    assert resumed.strategy.version == 1 and "analogous" in resumed.strategy.instructions
+    assert resumed.strategy.version == 2 and "analogous" in resumed.strategy.instructions
     assert resumed.assignment_revision == initial.assignment_revision
     assert not resumed.ready_for_assessment and not resumed.course_complete
 

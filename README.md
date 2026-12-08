@@ -6,6 +6,7 @@ A course project that turns a free-form goal into a university-grounded curricul
 
 - [Architecture and MVP decisions](agentic-learning-platform/docs/ARCHITECTURE.md)
 - [Requirements and assessment policy](agentic-learning-platform/docs/REQUIREMENTS.md)
+- [Research basis for teaching and assessment](agentic-learning-platform/docs/PEDAGOGY-AND-ASSESSMENT.md)
 - [Shared agent contracts](agentic-learning-platform/docs/AGENT-CONTRACTS.md)
 - [Workflows and API](agentic-learning-platform/docs/WORKFLOWS.md)
 - [MVP data schema](agentic-learning-platform/docs/DATABASE-SCHEMA.md)

@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.agents.assessment.workbench import WorkbenchAssessment
@@ -59,6 +60,8 @@ def test_review_verification_and_unlock_via_authenticated_api(tmp_path):
         targeted = post(a, root + "/assessments", "target", purpose="targeted_check", objective_ids=["spec_parts"])
         targeted_grade = post(a, submit_url(targeted), "target-submit", answers=[answer(items(targeted)[0], SPEC)])
         assert targeted_grade["outcome"] == "passed" and not targeted_grade["course_complete"]
+        evidence, = targeted_grade["objective_evidence"]
+        assert evidence["item_count"] == 1 and "one item" in evidence["coverage_note"]
         assert a.get("/curricula/1").json()["courses"][1]["available"] is False
         assert a.get(root).json()["next_action"] == state["next_action"]
         post(a, root + "/finish-study", "ready", assignment_revision=state["assignment_revision"])
@@ -164,11 +167,19 @@ def test_timeouts_preserve_attempt_and_frozen_inputs(tmp_path):
         assert len(worker.grade_calls) == 2
 
 
-def test_inconsistent_worker_grade_is_rejected(tmp_path):
+@pytest.mark.parametrize("damage", ["wrong_outcome", "wrong_answer_reference"])
+def test_inconsistent_worker_grade_is_rejected(tmp_path, damage):
     class InvalidWorker(WorkbenchAssessment):
         def grade_submission(self, request):
             result = super().grade_submission(request)
-            return result.model_copy(update={"output": result.output.model_copy(update={"outcome": "passed"})})
+            grade = result.output
+            if damage == "wrong_outcome":
+                grade = grade.model_copy(update={"outcome": "passed"})
+            else:
+                first, second = grade.judgments
+                wrong = first.model_copy(update={"answer_ref": second.answer_ref})
+                grade = grade.model_copy(update={"judgments": (wrong, second)})
+            return result.model_copy(update={"output": grade})
 
     with TestClient(app_for(tmp_path / "assessment.db", InvalidWorker())) as learner:
         sign_in(learner, "a")

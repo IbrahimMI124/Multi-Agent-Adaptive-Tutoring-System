@@ -62,17 +62,26 @@ def test_retry_reuses_frozen_request_and_rejects_wrong_result(turn_store, tutor)
 
 def test_strategy_change_requires_distinct_difficulty_turns(turn_store, tutor):
     service = Orchestrator(turn_store, tutor)
+    opening = service.teach_turn("learner-1", "session-1", "first-practice", LearnerInput(kind="start"))
+    exercise = opening.output.pending_exercise
     first = LearnerInput(kind="message", text="I'm stuck.")
     original = service.teach_turn("learner-1", "session-1", "stuck", first)
     assert service.teach_turn("learner-1", "session-1", "stuck", first) == original
     key = ("learner-1", "session-1")
     assert not turn_store.sessions[key].strategy_changes
-    second = service.teach_turn("learner-1", "session-1", "still-stuck", LearnerInput(
+    service.teach_turn("learner-1", "session-1", "still-stuck", LearnerInput(
         kind="message", text="I am still confused.",
+    ))
+    assert not turn_store.sessions[key].strategy_changes
+    attempt = service.teach_turn("learner-1", "session-1", "try-exercise", LearnerInput(
+        kind="exercise_answer", text="I don't know.", exercise_id=exercise.id,
     ))
     state = turn_store.sessions[key]
     change, = state.strategy_changes
-    assert change.signal == "repeated_difficulty" and change.turn_id == second.references.turn_id
+    assert change.signal == "repeated_difficulty" and change.turn_id == attempt.references.turn_id
+    cited = [entry for entry in state.context.evidence if entry.id in change.evidence_ids]
+    assert cited[-1].exercise_id == exercise.id
+    assert all(entry.exercise_id is None for entry in cited[:-1])
     assert state.strategy.id == "worked_example"
     service.teach_turn("learner-1", "session-1", "new-difficulty", first)
     assert turn_store.sessions[key].strategy_changes == state.strategy_changes
@@ -94,3 +103,17 @@ def test_unsupported_strategy_keeps_valid_teaching_reply(turn_store, tutor):
     assert result.output is not None
     saved = turn_store.sessions[("learner-1", "session-1")]
     assert not saved.strategy_changes and len(saved.context.transcript) == 1
+
+
+def test_saved_strategy_instructions_upgrade_on_a_new_turn(turn_store, tutor):
+    key = ("learner-1", "session-1")
+    state = turn_store.sessions[key]
+    old = state.strategy.model_copy(update={"id": "guided_practice", "version": 1})
+    turn_store.sessions[key] = state.model_copy(update={"strategy": old})
+
+    service = Orchestrator(turn_store, tutor)
+    service.teach_turn(*key, "new-turn", LearnerInput(kind="start"))
+    active = turn_store.sessions[key]
+    assert active.strategy.version == 2 and not active.strategy_changes
+    assert tutor.requests[-1].payload.strategy == active.strategy
+    assert "without cues" in active.strategy.instructions

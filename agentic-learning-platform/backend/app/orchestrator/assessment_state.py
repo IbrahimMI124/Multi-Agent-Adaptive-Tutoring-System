@@ -108,7 +108,7 @@ def valid_grade(attempt: Attempt, grade: Graded) -> bool:
     required = {objective_id: [] for objective_id in attempt.scope.objective_ids}
     for cid, (item, criterion) in criteria.items():
         judgment = judged[cid]
-        if (judgment.item_id, judgment.objective_id) != (item.id, criterion.objective_id):
+        if (judgment.item_id, judgment.objective_id, judgment.answer_ref) != (item.id, criterion.objective_id, item.id):
             return False
         answer = answers[item.id]
         if (judgment.outcome == "no_response") != (not answer.text.strip()):

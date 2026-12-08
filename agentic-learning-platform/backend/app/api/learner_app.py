@@ -85,6 +85,7 @@ class ObjectiveView(Contract):
     status: ObjectiveStatus
     basis: str
     item_count: int
+    coverage_note: str | None = None
 
 
 class AttemptView(Contract):
@@ -122,6 +123,7 @@ def public_attempt(attempt: Attempt, *, retry_available: bool = False) -> Attemp
         outcome=grade.outcome if grade else None, feedback=grade.feedback if grade else None,
         objective_evidence=tuple(ObjectiveView(
             objective_id=entry.objective_id, status=entry.status, basis=entry.basis, item_count=entry.item_count,
+            coverage_note="This result is based on one item for the objective." if entry.item_count == 1 else None,
         ) for entry in grade.objective_evidence) if grade else (),
         review_objective_ids=attempt.review_objective_ids, course_complete=attempt.course_complete,
         issue=attempt.issue, next_action=action,

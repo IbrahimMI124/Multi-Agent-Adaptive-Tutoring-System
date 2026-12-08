@@ -38,6 +38,7 @@ INSTRUCTIONS = (
     "To report a problem, use report_assessment_issue with the saved attempt and exact item IDs and "
     "the learner's own reason. Give the learner the report reference and say it is pending review. "
     "Use the saved grade to explain any review assignment or ask to read the updated roadmap. "
+    "Tell the learner when the grade includes a one-item coverage note for an objective. "
     "For a new teaching turn use kind=start only once the familiarity choice is resolved. "
     "If the learner explicitly asks for a different teaching approach, use teach_turn with their exact message "
     "and different_approach=true. The service applies any accepted change on the following teaching turn. "

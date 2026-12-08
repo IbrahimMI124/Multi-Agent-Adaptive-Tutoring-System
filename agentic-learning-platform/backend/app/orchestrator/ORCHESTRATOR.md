@@ -92,9 +92,11 @@ grade and unlocks eligible courses.
 [Strategy selection](pedagogy.py) uses three versioned strategies. The Tutor
 can name one when recommending reconsideration. The Orchestrator accepts a
 supported change for an explicit learner request or after two distinct
-difficulty turns for the same objective since the last switch. It saves the
-selection, reason, and originating turn with the accepted teaching result.
-The next request carries the selected instructions and scoped context.
+difficulty turns for the same objective since the last switch, including an
+observation from a submitted exercise. It saves the selection, reason,
+evidence references, and originating turn with the accepted teaching result.
+The next request carries the selected instructions and scoped context. See the
+[research basis](../../../docs/PEDAGOGY-AND-ASSESSMENT.md).
 
 The context helper refreshes an objective's summary after 12 unsummarized
 turns or 12,000 characters. It stores bounded excerpts and a cursor. Later

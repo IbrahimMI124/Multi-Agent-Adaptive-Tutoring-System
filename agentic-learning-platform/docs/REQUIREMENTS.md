@@ -15,6 +15,8 @@ This course project demonstrates one complete seeded route with two courses and 
 
 The project owner approves revisions to this policy. The Orchestrator supplies the saved version and exact rules to the Assessment Engine, which judges the attempt. The Orchestrator applies the progression rules below.
 
+Use the [research basis for assessment](PEDAGOGY-AND-ASSESSMENT.md#how-assessment-supports-course-decisions) when defining the evidence for each objective and checking the scope of a result.
+
 - **Coverage.** Every in-scope objective needs at least one aligned item and a required criterion. Objectives that require applying, analyzing, deriving, or explaining need a criterion that evaluates the learner's own answer or working. A completion attempt covers all mandatory objectives. Recommended and optional objectives remain practice material in v1. One item per objective is an MVP floor, and reports disclose when it is the only item.
 - **Criteria.** Use `met`, `partially_met`, `not_met`, `no_response`, or `unscorable`. A blank on an explicit final submission is `no_response`. An unfinished draft or abandoned open attempt yields no grade. Missing required reasoning caps an otherwise correct criterion at `partially_met`. A wrong answer receives the judgment its rubric supports.
 - **Objective status.** For an assessed objective with required criteria, any unscorable required criterion makes it `inconclusive`. Otherwise all required criteria met means `demonstrated`; at least one met or partially met means `partial`; the rest are `not_demonstrated`. An objective outside scope is `not_assessed`. Missing required criterion coverage is a preparation or snapshot error.

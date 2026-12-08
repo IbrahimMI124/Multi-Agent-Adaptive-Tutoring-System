@@ -85,6 +85,8 @@ A **recommended next action** includes a reason and the relevant objective IDs. 
 
 For a `reconsider_strategy` recommendation, the Tutor may include a supported `strategy_id` and a reason. Use `difficulty` for a scoped observation of learner difficulty. The Orchestrator validates the recommendation and persists any accepted switch for the following turn. The current turn uses the strategy carried in its request.
 
+Use the [research-based teaching rules](agentic-learning-platform/docs/PEDAGOGY-AND-ASSESSMENT.md#how-the-orchestrator-directs-teaching) to elicit reasoning, calibrate support, and seek a fresh independent response after assisted practice. Reference the matching exercise when the observation comes from the learner's submitted response.
+
 An unsuccessful call returns a **teaching issue** with the originating references, reason, affected objective when known, and a recovery action for the Orchestrator. It must not report fabricated observations or successful completion.
 
 ## 7. Internal Workflow
