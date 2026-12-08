@@ -8,7 +8,6 @@ These files are identical on both branches. This catalog describes what each doe
 | [DOCUMENTATION_REVIEW.md](../DOCUMENTATION_REVIEW.md) | Records the pitfalls discovered in the historical design and the choices adopted in the MVP. |
 | [LEARNING_PLANNER.md](../LEARNING_PLANNER.md) | Defines how Planner proposes a goal direction, DAG, teaching assignments, and replans from approved material. |
 | [agentic-learning-platform/.gitignore](../agentic-learning-platform/.gitignore) | Excludes downloaded workbench files and private runtime data in the local directory. |
-| [agentic-learning-platform/AGENTS.md](../agentic-learning-platform/AGENTS.md) | Points contributors to the shared contracts and asks them to update linked specifications together. |
 | [agentic-learning-platform/README.md](../agentic-learning-platform/README.md) | Directs implementers to project specs, component tests, and the LibreChat workbench. |
 | [agentic-learning-platform/backend/app/__init__.py](../agentic-learning-platform/backend/app/__init__.py) | Empty Python package marker. Importing it runs no application logic. |
 | [agentic-learning-platform/backend/app/agents/assessment/AGENT.md](../agentic-learning-platform/backend/app/agents/assessment/AGENT.md) | Points from the Assessment package to the canonical Assessment Engine specification. |
