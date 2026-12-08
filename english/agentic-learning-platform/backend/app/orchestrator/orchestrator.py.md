@@ -12,3 +12,5 @@ The response's next action is advisory. A Tutor recommendation does not by itsel
 The stored teaching session also tracks assessment readiness and whether the course has been completed.
 
 After validating and appending the teaching report, examine the advisory and applicable difficulty evidence for a strategy switch. Propose saving the selected strategy and reason alongside the current exercise and objective summary. The existing turn reservation commits that update once. A late report cannot replace a newer accepted strategy.
+
+Use current registered instructions for a new turn when a saved strategy version is older. A retry keeps its already frozen request. Persist upgrades when accepting the new turn. Attach the validated exercise reference to observations from an actual exercise answer and preserve the evidence references used to select a new strategy.

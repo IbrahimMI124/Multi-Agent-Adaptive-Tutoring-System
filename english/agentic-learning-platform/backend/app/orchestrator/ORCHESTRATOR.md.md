@@ -13,3 +13,5 @@ The authenticated learner app now exposes the implemented curriculum and study f
 The optional check allows at most one follow-up after the first question. Learners can end it at either prompt. Skip decisions affect instruction only. If all required instruction is skipped, the next action is the normal completion assessment. This slice does not implement creating the attempt.
 
 The implemented assessment slice confirms readiness, stores attempts and final submissions, returns owned public views, and applies reviewed evidence to progression. The recovery workflow retries the saved preparation or submission, closes unsubmitted attempts, and tracks item reports. The workbench accepts supported strategy suggestions, sends the saved strategy on later turns, and refreshes private objective summaries by cursor. Objective navigation, replanning, and worker integration follow.
+
+The teaching and assessment decisions now have a linked research basis. A switch for difficulty requires a submitted exercise in the cited evidence. Learner-facing results disclose one-item coverage, and each accepted grade traces to the correct response.

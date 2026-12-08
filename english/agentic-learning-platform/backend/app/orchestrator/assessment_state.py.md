@@ -7,3 +7,5 @@ Preparation must match the reserved attempt, course, version, purpose, scope, an
 A grade needs exactly one judgment for each saved criterion, linked to its own item and objective. An explicit blank is no response. Missing required working cannot be marked fully met. From required judgments, reconstruct the exact objective status, evidence references, item count, and formats. Unscorable means inconclusive for that objective, all criteria met means demonstrated, some met means partial, and otherwise the outcome is not demonstrated. Reconstruct the overall outcome with failure taking precedence over inconclusive. Reject reports that disagree with those results.
 
 An issue report requires an item ID and nonblank reason. Its receipt identifies the report, attempt, and item and records that review is pending.
+
+Require each judgment’s answer reference to equal the criterion's associated item ID within the frozen submission, including for a blank. Reject evidence pointing at a different response.

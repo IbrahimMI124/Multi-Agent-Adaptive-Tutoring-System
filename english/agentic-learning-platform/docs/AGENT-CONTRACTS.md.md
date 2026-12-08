@@ -5,3 +5,5 @@ Worker requests include originating action, request ID, and scoped references. R
 A learner request to change teaching sets the different-approach flag. A reconsideration advisory can name one of guided practice, guided questioning, or worked example. Difficulty uses a dedicated observation kind. The Orchestrator validates and applies any switch on the next turn. Evidence records retain their originating event, and summaries retain a scoped cursor.
 
 Assessment preparation receives authorized scope, syllabus, policy, and exclusions and returns the public presentation and private snapshot. Grading uses that snapshot and frozen submission. The validated outcomes and objective evidence feed the course-completion rules.
+
+When difficulty drives a strategy switch, link at least one accepted observation to the learner’s matching exercise submission. Every criterion judgment points to the exact frozen response by item ID, including a blank.

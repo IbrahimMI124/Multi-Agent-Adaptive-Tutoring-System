@@ -7,3 +7,5 @@
 5. Return a grade that claims a pass for blanks. Reject the inconsistent outcome and keep the prerequisite locked.
 
 Interrupt grading, reopen the service with the same database, and wait for the original lease to become reclaimable. Verify identical saved inputs and completion on retry. Report an owned item, replay its receipt, reject altered and foreign requests, and verify the record survives reopening. Abandon an unsubmitted attempt, check the original exercise returns, and confirm a fresh attempt remains possible. Abandon while a preparation worker is blocked and verify its late result cannot reopen the attempt.
+
+Confirm the learner sees the one-item coverage note. Reject a complete-looking worker report if a judgment points to a different saved answer.

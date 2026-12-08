@@ -19,3 +19,5 @@ Unknown or unowned references map to 404, conflicts to 409, retryable worker una
 The API additionally confirms a saved study revision, starts completion or an eligible targeted check or verification, reads a saved attempt, and accepts a final answer per item. The public attempt shows its state, scope, prompts, feedback, objective status, and next action. The study view advertises a resumable attempt and course completion or verification readiness. Private grading snapshots and keys are excluded.
 
 Retry and abandon accept a request ID and the owned attempt ID. Retry returns the current attempt. Abandon returns the closed attempt and the latest public study view. Reporting takes the exact item ID and the learner’s reason, then returns a pending review receipt.
+
+Each objective result based on exactly one item includes a public note explaining that limited coverage.

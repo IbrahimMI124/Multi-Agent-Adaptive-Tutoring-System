@@ -8,3 +8,5 @@ Each scenario creates a temporary SQLite file and publishes the two-course fixtu
 4. **Tutor timeout.** Cause the first worker call to time out. The issue is retryable and reopening the database shows the original study session intact. Retry against a healthy Tutor. It receives exactly the same worker request and can complete the turn.
 
 Request a worked example and confirm the requesting turn used the old instructions. Reopen SQLite and use the saved instructions on the next turn. Keep the exercise identity and record worked-example help on the answer. Switch again to guided questioning. Verify a late turn cannot replace the winning turn’s exercise or strategy. Separately, reach 12 accepted turns and check that the next Tutor receives the persisted summary instead of the covered dialogue.
+
+Check that the saved worked-example instructions include the expected version 2 guidance when a switched session resumes.

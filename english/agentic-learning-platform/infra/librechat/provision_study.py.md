@@ -11,3 +11,5 @@ Assessment instructions use the saved assignment revision, full required scope f
 When the learner requests a retry, send the saved attempt ID and a request ID for that action. The server recovers the original inputs. On explicit abandonment, close the unsubmitted attempt and show the restored study. Report using the saved item ID and learner’s own reason, then give the report reference and pending review status.
 
 When the learner asks for a different teaching approach, send the exact message to the teaching Action with the different-approach flag. Any accepted change is used on the next teaching turn. Check the active strategy through resume if the learner asks.
+
+Relay the saved coverage note when the grade for an objective rests on a single item.

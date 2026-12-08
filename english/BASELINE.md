@@ -5,10 +5,8 @@ These files are identical on both branches. This catalog describes what each doe
 | Inherited file | Behavior or purpose |
 | --- | --- |
 | [.gitignore](../.gitignore) | Keeps Python artifacts, local environments, secrets, databases, build outputs, and editor files out of Git. |
-| [ASSESSMENT.md](../ASSESSMENT.md) | Defines preparation, immutable grading inputs, offline scoring, scoped feedback, and assessment failure handling. |
 | [DOCUMENTATION_REVIEW.md](../DOCUMENTATION_REVIEW.md) | Records the pitfalls discovered in the historical design and the choices adopted in the MVP. |
 | [LEARNING_PLANNER.md](../LEARNING_PLANNER.md) | Defines how Planner proposes a goal direction, DAG, teaching assignments, and replans from approved material. |
-| [README.md](../README.md) | Indexes the canonical project specifications, the first executable slice, and the historical design files. |
 | [agentic-learning-platform/.gitignore](../agentic-learning-platform/.gitignore) | Excludes downloaded workbench files and private runtime data in the local directory. |
 | [agentic-learning-platform/AGENTS.md](../agentic-learning-platform/AGENTS.md) | Points contributors to the shared contracts and asks them to update linked specifications together. |
 | [agentic-learning-platform/README.md](../agentic-learning-platform/README.md) | Directs implementers to project specs, component tests, and the LibreChat workbench. |
@@ -35,7 +33,6 @@ These files are identical on both branches. This catalog describes what each doe
 | [agentic-learning-platform/backend/app/config.py](../agentic-learning-platform/backend/app/config.py) | Empty reserved implementation file. It defines no application behavior at this commit. |
 | [agentic-learning-platform/backend/app/contracts/__init__.py](../agentic-learning-platform/backend/app/contracts/__init__.py) | Empty Python package marker. Importing it runs no application logic. |
 | [agentic-learning-platform/backend/app/contracts/common.py](../agentic-learning-platform/backend/app/contracts/common.py) | Defines strict worker envelopes, operation references, issues, exact-one-result validation, and request/result correlation. |
-| [agentic-learning-platform/backend/app/contracts/events.py](../agentic-learning-platform/backend/app/contracts/events.py) | Defines evidence provenance, learner preferences, and teaching transcript turns. |
 | [agentic-learning-platform/backend/app/contracts/models.py](../agentic-learning-platform/backend/app/contracts/models.py) | Defines curriculum records and validates unique IDs, references, mandatory coverage, milestone membership, and prerequisite acyclicity. |
 | [agentic-learning-platform/backend/app/db/__init__.py](../agentic-learning-platform/backend/app/db/__init__.py) | Empty Python package marker. Importing it runs no application logic. |
 | [agentic-learning-platform/backend/app/db/models.py](../agentic-learning-platform/backend/app/db/models.py) | Empty reserved implementation file. It defines no application behavior at this commit. |
@@ -48,7 +45,6 @@ These files are identical on both branches. This catalog describes what each doe
 | [agentic-learning-platform/backend/requirements-dev.txt](../agentic-learning-platform/backend/requirements-dev.txt) | Installs backend runtime requirements and pytest for development. |
 | [agentic-learning-platform/backend/requirements.txt](../agentic-learning-platform/backend/requirements.txt) | Lists the HTTP server, client, and validation packages needed to run the backend. |
 | [agentic-learning-platform/docs/ARCHITECTURE.md](../agentic-learning-platform/docs/ARCHITECTURE.md) | Defines component ownership, application structure, source provenance, persistence boundaries, and the v1 scope decisions. |
-| [agentic-learning-platform/docs/REQUIREMENTS.md](../agentic-learning-platform/docs/REQUIREMENTS.md) | States learner requirements, assessment progression rules, and the project integration acceptance cases. |
 | [agentic-learning-platform/docs/TEACHING-LIBRARY.md](../agentic-learning-platform/docs/TEACHING-LIBRARY.md) | Defines how workers obtain approved educational material and which records and excerpts the shared library may store. |
 | [agentic-learning-platform/infra/librechat/agents.json](../agentic-learning-platform/infra/librechat/agents.json) | Gives the four demo agents their display names, starter prompts, and limits on what they can claim. |
 | [agentic-learning-platform/infra/librechat/bridge_proxy.py](../agentic-learning-platform/infra/librechat/bridge_proxy.py) | Forwards LibreChat completion requests over the local Unix socket and reports a service-unavailable error when that connection fails. |
