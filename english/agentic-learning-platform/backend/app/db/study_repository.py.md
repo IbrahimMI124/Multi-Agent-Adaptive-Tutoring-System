@@ -24,3 +24,5 @@ For a reply or continue choice, reserve the owned active session with the exact 
 Study entry uses completed predecessor IDs read inside the reservation. An active assessment blocks new Tutor turns and a result that arrives after assessment begins. For an owned session, expose its active attempt ID so the learner can resume the saved presentation.
 
 Advance in one transaction. Resolve the owned session and active curriculum, block changes while an assessment is active, apply the Orchestrator’s transition, and record that result under the request ID. Replay of the same confirmation reads the saved result. A turn arriving after navigation is checked against its earlier session state.
+
+Read the saved session’s active-version flag and its historical attempt IDs newest first. Report a pending attempt when applicable, including submitted grading that remains open under a historical version.

@@ -15,3 +15,5 @@ Assessment recovery records which original operation a retry refers to. That ope
 The saved session stores active versioned teaching instructions and the history of accepted switches. A switch records its objective, turn, reason, and signal. Objective summaries have their own revisions and cursors. The accepted result, context and strategy changes commit together.
 
 The session saves exercise IDs, known practice prompt fingerprints, and whether the pending practice was fresh. A revision change and the advance result commit together. The final move clears the active objective and preserves the assignment for finish-study confirmation.
+
+A replacement has a revision record containing its previous version, learner reason, and Planner rationale. Publish the version and close prior unsubmitted attempts together. Grade already-submitted work within its original version, and join the older session and result records for history.

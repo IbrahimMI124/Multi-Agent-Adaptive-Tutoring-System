@@ -18,3 +18,5 @@ The authenticated slice adds a learner session table. The token digest identifie
 Assessment storage adds versioned completion series, owned attempts, and course completions. A partial unique index permits one preparing, open, or grading attempt per learner and version.
 
 Create a table for assessment issues with a compound reference to the owner’s saved attempt. Each row records the report ID, item ID, learner’s reason, creation time, and review status.
+
+Store one revision row for each replacement version. It references both owned curriculum versions and records the learner’s reason and the Planner’s rationale.

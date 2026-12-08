@@ -13,3 +13,5 @@ Three recovery tools accept a saved attempt ID and a new action request ID. Retr
 The teaching tool uses different_approach only when the learner explicitly asks for another teaching approach.
 
 The objective-advance tool takes a session ID, request ID, saved revision, and exact active objective ID. It accepts a pending exercise ID when the learner explicitly wants to set it aside and returns the saved next study action.
+
+One read finds the active curriculum without a version argument. The historical read accepts an exact version. The replan mutation names the expected active version and includes a request ID, reason, and optional accepted preview ID for a changed goal.

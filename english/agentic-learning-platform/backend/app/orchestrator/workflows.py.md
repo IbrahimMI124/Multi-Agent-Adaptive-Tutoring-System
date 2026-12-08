@@ -25,3 +25,5 @@ A saved terminal result is read directly on replay. For new work, require a type
 This workflow is callable independently of LibreChat. It does not calculate post-assessment eligibility or serve HTTP requests.
 
 The roadmap loads the learner's course completion records for this specific version. Mark completed courses and remove those IDs from each successor's blockers.
+
+For replan, load the learner’s expected active curriculum and their optional accepted updated preview. Freeze both with the reason and ask the Planner for a full replacement. Require matching references, accepted goal and direction, valid plan structure, and a nonblank rationale. Persist the winner under the next version. When replayed, return that version again with its current active or historical status. Read the active version directly for new study and use version-scoped completion when projecting any roadmap.

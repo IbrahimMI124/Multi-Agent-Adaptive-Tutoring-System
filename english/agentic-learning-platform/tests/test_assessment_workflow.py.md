@@ -11,3 +11,5 @@ Interrupt grading, reopen the service with the same database, and wait for the o
 Confirm the learner sees the one-item coverage note. Reject a complete-looking worker report if a judgment points to a different saved answer.
 
 Exercise both normal assignment and focused review. Verify a fresh unaided task after hinted practice and an accepted suggestion after a matching response. Reopen the database and confirm the second objective, deny foreign and stale advances, and check replay leaves the newer exercise intact. Verify the last objective waits for finish-study, and focused review leads to verification of only the missed objective.
+
+Verify that open and preparing attempts are superseded with the older plan and can be read through owned history. Reject old submissions, cross-account reads, and new study on an inactive version. Verify an in-flight grade and a delayed retry can each complete the earlier course without unlocking a course in the active replacement.

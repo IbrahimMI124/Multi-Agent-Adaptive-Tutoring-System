@@ -24,3 +24,5 @@ Reading a curriculum requires both the owner and version. The repository validat
 Curriculum reads can also list the learner's completed course IDs for the requested version. The roadmap uses these scoped rows to compute blockers.
 
 For a database-only action, compare the action and input fingerprint before replaying a result. Save a new effect and replay result together. Assessment recovery can reclaim a server-selected original operation when its reservation has expired and no accepted result exists. The claim gets a new token and deadline and keeps the original request ID and inputs.
+
+Freeze the owned expected active version and owned preview reference. At replan commit, read the version again, reject a stale publication, and apply activation, revision metadata, and supersession together with the operation result. Failed or retryable planning leaves the prior plan active. The roadmap reads version, scoped completions, owned study sessions, and revision metadata together.

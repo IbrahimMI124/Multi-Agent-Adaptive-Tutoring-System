@@ -9,3 +9,5 @@ Assessment preparation receives authorized scope, syllabus, policy, and exclusio
 When difficulty drives a strategy switch, link at least one accepted observation to the learner’s matching exercise submission. Every criterion judgment points to the exact frozen response by item ID, including a blank.
 
 A Tutor advisory to move on refers to the current objective and cites a demonstrated independent response to the matching fresh exercise. Preserve pending work and previously logged assistance. The learner confirms whether to advance.
+
+A replan report echoes the source version and preview reference. Its replacement preserves the accepted goal and direction or uses them from the updated preview. A nonblank rationale accompanies the full proposal. Activation remains an Orchestrator operation.
