@@ -62,9 +62,11 @@ class AssessmentRepository:
             operation = self.pending_operation(db, learner_id, attempt)
             return operation is not None and operation["lease_until"] <= self.operations.clock()
 
-    def abandon(self, db: sqlite3.Connection, learner_id: str, attempt: Attempt) -> Attempt:
+    def abandon(
+        self, db: sqlite3.Connection, learner_id: str, attempt: Attempt, issue: Issue | None = None,
+    ) -> Attempt:
         operation = self.pending_operation(db, learner_id, attempt)
-        closed = attempt.model_copy(update={"status": "abandoned", "issue": None})
+        closed = attempt.model_copy(update={"status": "abandoned", "issue": issue})
         self.save(db, learner_id, closed)
         if operation is not None:
             db.execute(
@@ -72,6 +74,18 @@ class AssessmentRepository:
                 (closed.model_dump_json(), learner_id, operation["request_id"]),
             )
         return closed
+
+    def supersede_unsubmitted(self, db: sqlite3.Connection, learner_id: str, version: int) -> None:
+        rows = db.execute(
+            "SELECT attempt_json FROM assessment_attempts WHERE learner_id = ? AND version = ? "
+            "AND state IN ('preparing', 'open')",
+            (learner_id, version),
+        ).fetchall()
+        for row in rows:
+            attempt = Attempt.model_validate_json(row["attempt_json"])
+            self.abandon(db, learner_id, attempt, Issue(
+                code="superseded", reason="This unsubmitted attempt closed when a replacement curriculum was published.",
+            ))
 
     @staticmethod
     def save_issue(

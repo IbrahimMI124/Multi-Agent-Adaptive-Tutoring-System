@@ -6,7 +6,7 @@ import pytest
 from app.agents.planner.schemas import Clarification, PreviewResult
 from app.db.database import OrchestratorDatabase
 from app.db.repositories import CurriculumIssue, CurriculumRepository
-from app.orchestrator.workflows import BuildSelection, CurriculumWorkflow
+from app.orchestrator.workflows import BuildSelection, CurriculumWorkflow, ReplanSelection
 
 from .component_fixtures import ARCHITECTURE, CONTRACTS, PROPOSAL
 from .fakes.planner import FixturePlanner
@@ -177,3 +177,99 @@ def test_expired_worker_cannot_publish_over_reclaimed_preview_operation(tmp_path
         assert first.result(timeout=5) == accepted
     assert len(planner.previews) == 2
     assert planner.previews[0] == planner.previews[1]
+
+
+@pytest.mark.parametrize("invalid", ["cycle", "changed_goal", "empty_rationale"])
+def test_replan_validation_preserves_the_active_route(tmp_path, invalid):
+    class InvalidReplan(FixturePlanner):
+        def replan_curriculum(self, request):
+            report = super().replan_curriculum(request)
+            proposal = report.output.proposal
+            if invalid == "cycle":
+                reverse = proposal.prerequisites[0].model_copy(update={
+                    "upstream_course_id": ARCHITECTURE.id, "downstream_course_id": CONTRACTS.id,
+                    "upstream_objective_ids": ("justify_choice",),
+                })
+                proposal = proposal.model_copy(update={"prerequisites": (*proposal.prerequisites, reverse)})
+            elif invalid == "changed_goal":
+                proposal = proposal.model_copy(update={"goal": "A goal without an approved preview"})
+            output = report.output.model_copy(update={
+                "proposal": proposal, "rationale": " " if invalid == "empty_rationale" else report.output.rationale,
+            })
+            return report.model_copy(update={"output": output})
+
+    workflow = CurriculumWorkflow(CurriculumRepository(OrchestratorDatabase(tmp_path / "curriculum.db")), InvalidReplan())
+    preview = workflow.preview_goal(LEARNER, "preview", PROPOSAL.goal)
+    original = workflow.build_curriculum(LEARNER, "publish", BuildSelection(preview_id=preview.preview_id))
+    selection = ReplanSelection(reason="Adjust the approach")
+    with pytest.raises(CurriculumIssue) as rejected:
+        workflow.replan_curriculum(LEARNER, "invalid", 1, selection)
+    assert rejected.value.issue.code == "invalid_output"
+    assert workflow.get_curriculum(LEARNER) == original
+    with pytest.raises(CurriculumIssue, match="Curriculum is unavailable"):
+        workflow.get_curriculum(LEARNER, 2)
+
+
+def test_replan_reuses_frozen_request_and_only_one_replacement_wins(tmp_path):
+    barrier = Barrier(2)
+    calls = []
+
+    class SlotPlanner(FixturePlanner):
+        def replan_curriculum(self, request):
+            calls.append(request)
+            if len(calls) == 1:
+                raise TimeoutError
+            if request.payload.curriculum.version == 1:
+                barrier.wait(timeout=5)
+            return super().replan_curriculum(request)
+
+    path = tmp_path / "curriculum.db"
+    planner = SlotPlanner()
+    workflow = CurriculumWorkflow(CurriculumRepository(OrchestratorDatabase(path)), planner)
+    preview = workflow.preview_goal(LEARNER, "preview", PROPOSAL.goal)
+    workflow.build_curriculum(LEARNER, "publish", BuildSelection(preview_id=preview.preview_id))
+    updated = workflow.preview_goal(LEARNER, "updated", "A revised software architecture goal")
+    selections = {
+        "retry": ReplanSelection(reason="Change the goal", updated_preview_id=updated.preview_id),
+        "other": ReplanSelection(reason="Reconsider the existing goal"),
+    }
+    with pytest.raises(CurriculumIssue) as timed_out:
+        workflow.replan_curriculum(LEARNER, "retry", 1, selections["retry"])
+    assert timed_out.value.issue.retryable and workflow.get_curriculum(LEARNER).curriculum.version == 1
+
+    reopened = CurriculumWorkflow(CurriculumRepository(OrchestratorDatabase(path)), planner)
+
+    def accept(request_id):
+        try:
+            return reopened.replan_curriculum(LEARNER, request_id, 1, selections[request_id])
+        except CurriculumIssue as exc:
+            return exc.issue
+
+    with ThreadPoolExecutor(2) as pool:
+        outcomes = dict(zip(selections, pool.map(accept, selections)))
+    assert sum(getattr(result, "code", None) == "conflict" for result in outcomes.values()) == 1
+    winner = next(key for key, outcome in outcomes.items() if hasattr(outcome, "curriculum"))
+    approved = outcomes[winner]
+    assert calls[0] == next(call for call in calls[1:] if call.request_id == "retry")
+    assert approved.curriculum.version == 2 and reopened.get_curriculum(LEARNER) == approved
+    assert approved.revision.previous_version == 1 and approved.revision.reason == selections[winner].reason
+    assert approved.curriculum.proposal.goal == (updated.preview.goal if winner == "retry" else preview.preview.goal)
+
+    assert accept(winner) == approved
+    assert len(calls) == 3
+    latest = reopened.replan_curriculum(LEARNER, "third", 2, ReplanSelection(reason="Revise the published plan again"))
+    replay = accept(winner)
+    assert latest.curriculum.version == 3 and reopened.get_curriculum(LEARNER) == latest
+    assert replay.curriculum.version == 2 and not replay.active
+
+
+def test_replan_cannot_use_another_learners_preview(tmp_path):
+    workflow = CurriculumWorkflow(CurriculumRepository(OrchestratorDatabase(tmp_path / "curriculum.db")), FixturePlanner())
+    own = workflow.preview_goal(LEARNER, "preview", PROPOSAL.goal)
+    original = workflow.build_curriculum(LEARNER, "publish", BuildSelection(preview_id=own.preview_id))
+    foreign = workflow.preview_goal(OTHER, "preview", "Another learner's goal")
+    with pytest.raises(CurriculumIssue, match="Goal preview is unavailable"):
+        workflow.replan_curriculum(LEARNER, "new", 1, ReplanSelection(reason="New goal", updated_preview_id=foreign.preview_id))
+    with pytest.raises(CurriculumIssue, match="Curriculum is unavailable"):
+        workflow.replan_curriculum(OTHER, "new", 1, ReplanSelection(reason="Try a foreign plan"))
+    assert workflow.get_curriculum(LEARNER) == original

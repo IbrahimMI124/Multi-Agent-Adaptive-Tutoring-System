@@ -39,6 +39,8 @@ The selected MVP route contains required courses. Alternative directions appear 
 | `recommend_review` | Published plan, assessed course, accepted objective evidence, and current assignment | Scoped study recommendations, possibly empty |
 | `replan_curriculum` | Current plan and reason, with updated preview for a changed goal; optional source references | Complete replacement proposal and revision rationale |
 
+The replan result echoes the source version and preview references. Use the saved goal and direction for a replan under the same goal. For a changed goal, use the updated preview's goal and interpreted direction. Supply a nonblank rationale. The Orchestrator checks the candidate and expected active version before publishing it.
+
 ## Tutor action
 
 `teach_turn` receives the plan version, course and objective IDs, assignment, objective statement and depth, selected strategy and its versioned instructions, and a scoped context snapshot. The request includes an instruction to start or the learner's message or exercise answer. Continuation includes the pending exercise and recent turns; remediation includes missed objective IDs and learner-facing assessment feedback.

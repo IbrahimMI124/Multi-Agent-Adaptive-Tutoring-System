@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from hashlib import sha256
 from uuid import uuid4
 
-from ..agents.planner.schemas import BuildResult, GoalPreview, PreviewResult
-from ..contracts.common import Issue
+from ..agents.planner.schemas import BuildResult, GoalPreview, PreviewResult, ReplanRequest, ReplanResult
+from ..contracts.common import Contract, Issue
 from ..contracts.models import CurriculumProposal, PublishedCurriculum
 from .database import OrchestratorDatabase
 
@@ -30,6 +30,21 @@ class Operation:
     worker_request_json: str
     token: str
     result_json: str | None = None
+
+
+class CurriculumRevision(Contract):
+    previous_version: int
+    reason: str
+    rationale: str
+
+
+@dataclass(frozen=True)
+class RoadmapRecord:
+    curriculum: PublishedCurriculum
+    active: bool
+    completed: frozenset[str]
+    study_sessions: dict[str, str]
+    revision: CurriculumRevision | None
 
 
 class CurriculumRepository:
@@ -125,15 +140,48 @@ class CurriculumRepository:
 
     @staticmethod
     def preview_for_build(db: sqlite3.Connection, learner_id: str, preview_id: str) -> GoalPreview:
+        preview = CurriculumRepository.owned_preview(db, learner_id, preview_id)
+        if CurriculumRepository._has_active(db, learner_id):
+            raise CurriculumIssue(CurriculumRepository._active_issue())
+        return preview
+
+    @staticmethod
+    def owned_preview(db: sqlite3.Connection, learner_id: str, preview_id: str) -> GoalPreview:
         row = db.execute(
             "SELECT preview_json FROM goal_previews WHERE learner_id = ? AND preview_id = ?",
             (learner_id, preview_id),
         ).fetchone()
         if row is None:
             raise CurriculumIssue(Issue(code="invalid_reference", reason="Goal preview is unavailable"))
-        if CurriculumRepository._has_active(db, learner_id):
-            raise CurriculumIssue(CurriculumRepository._active_issue())
         return GoalPreview.model_validate_json(row["preview_json"])
+
+    @staticmethod
+    def _curriculum_row(db: sqlite3.Connection, learner_id: str, version: int | None) -> sqlite3.Row:
+        row = db.execute(
+            "SELECT version, preview_id, proposal_json, active FROM curricula "
+            "WHERE learner_id = ? AND (version = ? OR (? IS NULL AND active = 1))",
+            (learner_id, version, version),
+        ).fetchone()
+        if row is None:
+            reason = "No active curriculum is published" if version is None else "Curriculum is unavailable"
+            raise CurriculumIssue(Issue(code="invalid_reference", reason=reason))
+        return row
+
+    @staticmethod
+    def _published(row: sqlite3.Row) -> PublishedCurriculum:
+        return PublishedCurriculum(
+            version=row["version"], proposal=CurriculumProposal.model_validate_json(row["proposal_json"]),
+        )
+
+    def replan_base(self, db: sqlite3.Connection, learner_id: str, version: int) -> tuple[PublishedCurriculum, str]:
+        row = self._curriculum_row(db, learner_id, version)
+        if not row["active"]:
+            raise CurriculumIssue(self._replan_conflict())
+        return self._published(row), row["preview_id"]
+
+    @staticmethod
+    def _replan_conflict() -> Issue:
+        return Issue(code="conflict", reason="The active curriculum changed. Read it before replanning.")
 
     @staticmethod
     def _has_active(db: sqlite3.Connection, learner_id: str) -> bool:
@@ -198,6 +246,38 @@ class CurriculumRepository:
         saved = self.apply(claim, accept)
         return saved if saved is not None else result.model_dump_json()
 
+    def finish_replan(
+        self, claim: Operation, request: ReplanRequest, result: ReplanResult,
+        supersede_attempts: Callable[[sqlite3.Connection, str, int], None],
+    ) -> str:
+        learner_id = claim.learner_id
+        previous = request.payload.curriculum.version
+
+        def accept(db: sqlite3.Connection) -> str | None:
+            if not self._curriculum_row(db, learner_id, previous)["active"]:
+                return result.model_copy(update={"output": None, "issue": self._replan_conflict()}).model_dump_json()
+            if result.issue is not None and result.issue.retryable:
+                return None
+            if result.output is not None:
+                db.execute(
+                    "UPDATE curricula SET active = 0 WHERE learner_id = ? AND version = ?",
+                    (learner_id, previous),
+                )
+                db.execute(
+                    "INSERT INTO curricula (learner_id, version, preview_id, proposal_json, active) VALUES (?, ?, ?, ?, 1)",
+                    (learner_id, previous + 1, request.references.preview_id, result.output.proposal.model_dump_json()),
+                )
+                db.execute(
+                    "INSERT INTO curriculum_revisions (learner_id, version, previous_version, reason, rationale) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (learner_id, previous + 1, previous, request.payload.reason, result.output.rationale),
+                )
+                supersede_attempts(db, learner_id, previous)
+            return result.model_dump_json()
+
+        saved = self.apply(claim, accept)
+        return saved if saved is not None else result.model_dump_json()
+
     @staticmethod
     def completed_courses(db: sqlite3.Connection, learner_id: str, version: int) -> frozenset[str]:
         rows = db.execute(
@@ -211,12 +291,27 @@ class CurriculumRepository:
 
     def get(self, learner_id: str, version: int) -> PublishedCurriculum:
         with self.database.transaction() as db:
-            row = db.execute(
-                "SELECT proposal_json FROM curricula WHERE learner_id = ? AND version = ?",
+            return self._published(self._curriculum_row(db, learner_id, version))
+
+    def is_active(self, learner_id: str, version: int) -> bool:
+        with self.database.transaction() as db:
+            return bool(self._curriculum_row(db, learner_id, version)["active"])
+
+    def read_roadmap(self, learner_id: str, version: int | None) -> RoadmapRecord:
+        with self.database.transaction() as db:
+            row = self._curriculum_row(db, learner_id, version)
+            version = row["version"]
+            revision = db.execute(
+                "SELECT previous_version, reason, rationale FROM curriculum_revisions WHERE learner_id = ? AND version = ?",
                 (learner_id, version),
             ).fetchone()
-            if row is None:
-                raise CurriculumIssue(Issue(code="invalid_reference", reason="Curriculum is unavailable"))
-            return PublishedCurriculum(
-                version=version, proposal=CurriculumProposal.model_validate_json(row["proposal_json"]),
+            sessions = db.execute(
+                "SELECT course_id, session_id FROM study_sessions WHERE learner_id = ? AND version = ?",
+                (learner_id, version),
+            ).fetchall()
+            return RoadmapRecord(
+                curriculum=self._published(row), active=bool(row["active"]),
+                completed=self.completed_courses(db, learner_id, version),
+                study_sessions={session["course_id"]: session["session_id"] for session in sessions},
+                revision=CurriculumRevision.model_validate(dict(revision)) if revision else None,
             )

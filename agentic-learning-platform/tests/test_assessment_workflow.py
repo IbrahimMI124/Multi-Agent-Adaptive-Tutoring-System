@@ -386,3 +386,91 @@ def test_abandon_preparation_discards_late_worker_result(tmp_path):
             release.set()
         assert starting.result(timeout=4) == abandoned
         assert post(a, session+"/assessments", "attempt") == abandoned
+
+
+@pytest.mark.parametrize("initial_status", ["open", "preparing"])
+def test_replan_supersedes_unsubmitted_attempts_and_keeps_owned_history(tmp_path, initial_status):
+    class FixtureWorker(WorkbenchAssessment):
+        def prepare_assessment(self, request):
+            if initial_status == "preparing":
+                raise TimeoutError
+            return super().prepare_assessment(request)
+
+    path = tmp_path / "replan.db"
+    with TestClient(app_for(path, FixtureWorker())) as learner, TestClient(app_for(path, FixtureWorker())) as other:
+        sign_in(learner, "a")
+        sign_in(other, "b")
+        assert learner.get("/curricula/active").status_code == 404
+        original = route(learner)
+        session = f"/sessions/{original['session_id']}"
+        post(learner, session+"/finish-study", "ready", assignment_revision=original["assignment_revision"])
+        attempt = post(learner, session+"/assessments", "attempt")
+        assert attempt["status"] == initial_status
+        new_goal = post(learner, "/goal-previews", "updated-goal", goal="Design reliable software interfaces")
+        replacement = post(
+            learner, "/curricula/1/replan", "replace", reason="Change the goal", updated_preview_id=new_goal["preview_id"],
+        )
+        assert replacement["active"] and replacement["curriculum"]["version"] == 2
+        assert replacement["curriculum"]["proposal"]["goal"] == "Design reliable software interfaces"
+        assert learner.get("/curricula/active").json() == replacement
+        inactive = learner.get("/curricula/1").json()
+        assert not inactive["active"] and inactive["courses"][0]["session_id"] == original["session_id"]
+        history = learner.get(session).json()
+        assert not history["curriculum_active"] and history["assessment_attempt_ids"] == [attempt["attempt_id"]]
+        assert history["active_attempt_id"] is None and history["next_action"] == "get_active_curriculum"
+        attempt_path = f"/attempts/{attempt['attempt_id']}"
+        archived = learner.get(attempt_path).json()
+        assert archived["status"] == "abandoned" and archived["issue"]["code"] == "superseded"
+        assert archived["presentation"] == attempt["presentation"]
+        assert archived["next_action"] == "get_active_curriculum" and archived["curriculum_version"] == 1
+        assert post(learner, attempt_path+"/retry", "old-retry") == archived
+        assert post(learner, session+"/assessments", "attempt") == archived
+        assert learner.post(submit_url(attempt), json={"request_id": "submit-old", "answers": []}).status_code == 409
+        assert other.get(session).status_code == other.get(attempt_path).status_code == 404
+        assert other.get("/curricula/2").status_code == 404
+        assert learner.post(ENTRY, json={"request_id": "reopen", "start_as_planned": True}).status_code == 409
+        newer_session = post(
+            learner, "/curricula/2/courses/interface_contracts/sessions", "start-new", start_as_planned=True,
+        )
+        assert newer_session["session_id"] != original["session_id"] and not newer_session["recent_turns"]
+
+
+@pytest.mark.parametrize("recover", [False, True])
+def test_grading_after_replan_changes_only_the_original_version(tmp_path, recover):
+    entered, release = Event(), Event()
+
+    class DelayedWorker(WorkbenchAssessment):
+        def grade_submission(self, request):
+            if not entered.is_set():
+                entered.set()
+                if recover:
+                    raise TimeoutError
+                assert release.wait(8)
+            return super().grade_submission(request)
+
+    with TestClient(app_for(tmp_path / "late.db", DelayedWorker())) as learner, ThreadPoolExecutor(1) as pool:
+        sign_in(learner, "a")
+        original = route(learner)
+        session = f"/sessions/{original['session_id']}"
+        post(learner, session+"/finish-study", "ready", assignment_revision=original["assignment_revision"])
+        attempt = post(learner, session+"/assessments", "attempt")
+        answers = [answer(items(attempt)[0], SPEC), answer(items(attempt)[1], ABSTRACTION)]
+        submission = pool.submit(post, learner, submit_url(attempt), "submit", answers=answers)
+        try:
+            assert entered.wait(4)
+            if recover:
+                assert submission.result(timeout=4)["status"] == "grading"
+            replacement = post(learner, "/curricula/1/replan", "replace", reason="Use a different plan")
+            assert replacement["active"] and not replacement["courses"][1]["available"]
+            pending = learner.get(session).json()
+            assert not pending["curriculum_active"] and pending["active_attempt_id"] == attempt["attempt_id"]
+            if recover:
+                graded = post(learner, f"/attempts/{attempt['attempt_id']}/retry", "recover-old")
+        finally:
+            release.set()
+        if not recover:
+            graded = submission.result(timeout=4)
+        assert graded["course_complete"] and graded["curriculum_version"] == 1 and not graded["curriculum_active"]
+        assert learner.get("/curricula/1").json()["courses"][1]["available"]
+        assert learner.get("/curricula/active").json() == replacement
+        assert not learner.get("/curricula/2").json()["courses"][0]["complete"]

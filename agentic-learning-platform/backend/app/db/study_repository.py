@@ -3,6 +3,7 @@
 import json
 import sqlite3
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from pydantic import model_validator
 
@@ -27,6 +28,13 @@ class StudyUpdate(Contract):
         if (self.session is None) == (self.issue is None):
             raise ValueError("A familiarity update returns either the session or an issue")
         return self
+
+
+@dataclass(frozen=True)
+class StudyHistory:
+    curriculum_active: bool
+    active_attempt_id: str | None
+    assessment_attempt_ids: tuple[str, ...]
 
 
 class StudyRepository:
@@ -186,12 +194,20 @@ class StudyRepository:
             (learner_id, version),
         ).fetchone()
 
-    def pending_attempt(self, learner_id: str, session: TeachingSession) -> str | None:
+    def history(self, learner_id: str, session: TeachingSession) -> StudyHistory:
         with self.operations.database.transaction() as db:
-            active = self.active_attempt(db, learner_id, session.context.curriculum_version)
-            if active is not None and active["session_id"] == session.context.session_id:
-                return active["attempt_id"]
-        return None
+            row = db.execute(
+                "SELECT active FROM curricula WHERE learner_id = ? AND version = ?",
+                (learner_id, session.context.curriculum_version),
+            ).fetchone()
+            assert row is not None
+            attempts = db.execute(
+                "SELECT attempt_id, state FROM assessment_attempts WHERE learner_id = ? AND session_id = ? "
+                "ORDER BY rowid DESC",
+                (learner_id, session.context.session_id),
+            ).fetchall()
+            pending = next((a["attempt_id"] for a in attempts if a["state"] in ("preparing", "open", "grading")), None)
+            return StudyHistory(bool(row["active"]), pending, tuple(a["attempt_id"] for a in attempts))
 
     def reserve_turn(
         self, learner_id: str, session_id: str, request_id: str, learner_input: LearnerInput,

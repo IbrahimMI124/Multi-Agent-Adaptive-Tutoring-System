@@ -57,6 +57,7 @@ Accept an action-specific result or structured issue from every completed worker
 - An instruction transition uses the learner's explicit confirmation of the current saved objective. A Tutor recommendation may follow fresh unaided practice. Save the next assigned objective in syllabus order and preserve an unanswered exercise until the learner answers it or explicitly sets it aside. The last transition leads to finish-study confirmation. [Research basis](agentic-learning-platform/docs/PEDAGOGY-AND-ASSESSMENT.md#how-the-orchestrator-directs-teaching)
 - Skips change instruction. All mandatory objectives must be demonstrated through the course completion series before clearing prerequisite access. A targeted check can guide review and carries no clearance by itself.
 - Preserve the original course and version on late reports. Only the applicable current evidence can change active progress. Keep each summary’s transcript cursor and apply summary writes to summary fields.
+- Publish a validated replacement only while its expected version is active. Record the reason and Planner rationale, retain the previous version, and close its unsubmitted attempts as superseded in the publication transaction. Previously submitted work can finish with its original scope and evidence. [Replan and history workflow](agentic-learning-platform/docs/WORKFLOWS.md#replan-and-history)
 
 ## 9. Dependencies
 

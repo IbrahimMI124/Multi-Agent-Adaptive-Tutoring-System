@@ -83,3 +83,11 @@ by objective, and whether the pending exercise was fresh when offered. A confirm
 persists the next assigned objective and an incremented assignment
 revision together with its replay result. After the last objective, the
 active objective is empty and the assignment stays available for finish-study.
+
+Replanning stores a revision row for the learner's new version with its
+previous version, learner reason, and Planner rationale. The same
+transaction updates the active pointer, inserts the replacement, and
+settles unsubmitted attempts from the previous version. Submitted attempts
+retain their original rows, policy, and grading operation. History joins
+owned course sessions, assessment attempts, and completion records by
+their saved version.

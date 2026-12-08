@@ -42,6 +42,8 @@ Track task coverage, scoring agreement, and accessibility for each intended use.
 
 For a grading worker, freeze the task, rubric, policy, and submission before scoring. Evaluate criterion-level agreement with human-reviewed responses for each supported format. Include valid alternatives, ambiguous answers, and cases where a different judgment changes clearance. Inspect disagreement, test replay, and route unresolved cases to the review workflow. Published results with a particular rubric inform this evaluation design. [Criterion-based grading study](https://doi.org/10.1038/s41539-024-00291-1)
 
+A grade addresses the objectives and tasks under its original syllabus and policy. Keep that scope visible after replanning. The workbench requires eligible evidence under the new version for new clearance. Reviewing equivalence across versions would require checking both objective alignment and the evidence each task elicited. [Evidence-centered design](https://onlinelibrary.wiley.com/doi/10.1002/j.2333-8504.2003.tb01908.x)
+
 ## Development and validation cases
 
 - Replay a difficulty report and show it contributes once. Check that chat-only difficulty prompts support and that a durable switch for difficulty cites an actual exercise response.

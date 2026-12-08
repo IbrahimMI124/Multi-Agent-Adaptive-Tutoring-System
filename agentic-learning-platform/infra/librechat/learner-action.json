@@ -96,8 +96,8 @@
     "/curricula/{version}": {
       "get": {
         "operationId": "get_curriculum",
-        "summary": "Read the saved roadmap",
-        "description": "Show course syllabi and prerequisite blockers.",
+        "summary": "Read a saved curriculum version",
+        "description": "Show the requested roadmap, its active or historical status, syllabi, and prerequisite blockers.",
         "responses": {
           "200": {
             "description": "Learner-visible result"
@@ -681,6 +681,68 @@
                 "required": [
                   "request_id",
                   "item_id",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/curricula/active": {
+      "get": {
+        "operationId": "get_active_curriculum",
+        "summary": "Read the current active curriculum",
+        "description": "Use this to find the current version before starting, resuming, or replanning study.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        }
+      }
+    },
+    "/curricula/{version}/replan": {
+      "post": {
+        "operationId": "replan_curriculum",
+        "summary": "Publish a validated replacement for the saved active curriculum",
+        "description": "Use only after the learner asks to replace the active plan. Earlier versions stay readable.",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The published replacement roadmap and revision rationale."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Reuse only to replay the same version, reason, and preview."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The learner's reason for replanning."
+                  },
+                  "updated_preview_id": {
+                    "type": "string",
+                    "description": "Exact accepted preview ID when the learner changes their goal."
+                  }
+                },
+                "required": [
+                  "request_id",
                   "reason"
                 ]
               }

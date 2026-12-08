@@ -4,7 +4,7 @@ import re
 
 from .schemas import (
     BuildRequest, BuildResult, FamiliarityQuestion, FamiliarityRequest, FamiliarityResult, GoalPreview, Recommendations,
-    PreviewRequest, PreviewResult, ReplanRequest, ReplanResult, ReviewRequest, ReviewResult,
+    PreviewRequest, PreviewResult, ReplanProposal, ReplanRequest, ReplanResult, ReviewRequest, ReviewResult,
 )
 from ...contracts.common import Issue, WorkerRequest
 from ...contracts.models import StudyRecommendation
@@ -76,4 +76,10 @@ class WorkbenchPlanner:
         return ReviewResult(**echo(request), issue=Issue(code="unavailable", reason="Review is pending"))
 
     def replan_curriculum(self, request: ReplanRequest) -> ReplanResult:
-        return ReplanResult(**echo(request), issue=Issue(code="unavailable", reason="Replan is pending"))
+        proposal = request.payload.curriculum.proposal
+        preview = request.payload.updated_preview
+        if preview is not None:
+            proposal = proposal.model_copy(update={"goal": preview.goal, "direction": preview.interpreted_direction})
+        return ReplanResult(**echo(request), output=ReplanProposal(
+            proposal=proposal, rationale="The workbench keeps its seeded syllabus in the replacement version.",
+        ))

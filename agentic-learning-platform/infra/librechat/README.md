@@ -35,14 +35,14 @@ uses the separate sign-in in `.local/study-learner-b-login.json`. In either
 account, open **Learning Orchestrator (authenticated study)**. Provisioning binds
 each private agent's Action to a separate seeded learner session. If the tool
 reports HTTP 401, rerun the script to refresh the eight-hour credentials. In
-the same chat, ask the agent to resume by course name. It can look up version 1
-and reopen the course using its saved session. Keep these agents
+the same chat, ask the agent to resume by course name. It can look up the
+active version and reopen the course using its saved session. Keep these agents
 private. The two seed passwords, sign-in files, and runtime data stay local.
 
 To check the flow, ask the agent to preview a software architecture goal, publish
 the route, open Interface Contracts with **start as planned**, and start tutoring.
 Ask it to resume the session and compare the exercise ID and prompt. If a route
-was already published, start with **Read curriculum version 1**. The original
+was already published, start with **Read my active curriculum**. The original
 demo's data and agent are separate from this authenticated workflow.
 
 For a first-time course entry, you can ask for the optional familiarity check
@@ -73,6 +73,13 @@ the course to check that it resumes at the following objective. For a
 pending exercise, explicitly set it aside if you want to advance before
 answering. After the last objective, confirm the finished assignment through
 the usual finish-study step before assessment.
+
+To test replanning, ask the agent to preview a revised goal, then confirm
+you want to publish the replacement. Read the active curriculum again and
+ask to see the previous version's roadmap. An unsubmitted assessment from
+that version should show as superseded. Submitted work can still finish in
+its original version. The Planner fixture keeps the seeded course layout
+when it proposes a replacement.
 
 You can also sign in directly via `POST /auth/session` with the matching
 username and password from `.local/learner-accounts.json`. The API uses a

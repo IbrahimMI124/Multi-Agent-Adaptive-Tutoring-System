@@ -32,6 +32,17 @@ CREATE TABLE IF NOT EXISTS curricula (
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_curriculum
 ON curricula (learner_id) WHERE active = 1;
 
+CREATE TABLE IF NOT EXISTS curriculum_revisions (
+    learner_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    previous_version INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    PRIMARY KEY (learner_id, version),
+    FOREIGN KEY (learner_id, version) REFERENCES curricula (learner_id, version),
+    FOREIGN KEY (learner_id, previous_version) REFERENCES curricula (learner_id, version)
+);
+
 CREATE TABLE IF NOT EXISTS study_sessions (
     learner_id TEXT NOT NULL,
     session_id TEXT NOT NULL,

@@ -118,7 +118,12 @@ class AssessmentWorkflow:
             learner_id, request_id, "start_assessment", json.dumps((session_id, selection.model_dump())), reserve,
         )
         if claim.result_json is not None:
-            return Attempt.model_validate_json(claim.result_json)
+            saved = Attempt.model_validate_json(claim.result_json)
+            if saved.status == "open":
+                current = self.repository.get(learner_id, saved.id)
+                if current.issue is not None and current.issue.code == "superseded":
+                    return current
+            return saved
         return self._prepare(claim)
 
     def _prepare(self, claim: Operation) -> Attempt:

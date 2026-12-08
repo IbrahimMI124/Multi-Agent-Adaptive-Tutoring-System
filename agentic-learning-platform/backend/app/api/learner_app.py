@@ -21,7 +21,7 @@ from ..contracts.models import ObjectiveStatus, SourceReference
 from ..db.assessment_repository import AssessmentRepository
 from ..db.database import OrchestratorDatabase
 from ..db.repositories import CurriculumIssue, CurriculumRepository
-from ..db.study_repository import StudyRepository
+from ..db.study_repository import StudyHistory, StudyRepository
 from ..orchestrator.assessment import AssessmentWorkflow
 from ..orchestrator.assessment_state import (
     AssessmentIssueReceipt, Attempt, AttemptStatus, ReportSelection, StartSelection,
@@ -30,12 +30,13 @@ from ..orchestrator.familiarity import FamiliarityReply
 from ..orchestrator.objective_navigation import AdvanceSelection, AdvanceSuggestion
 from ..orchestrator.orchestrator import Orchestrator, TeachingSession
 from ..orchestrator.study import CourseStudy
-from ..orchestrator.workflows import BuildSelection, CurriculumWorkflow, Preview, Roadmap
+from ..orchestrator.workflows import BuildSelection, CurriculumWorkflow, Preview, ReplanSelection, Roadmap
 from .users import LearnerSessions
 
 NextStudyAction = Literal[
     "answer_exercise", "teach_turn", "respond_to_familiarity", "start_completion_assessment",
     "start_verification", "resume_assessment", "course_complete", "advance_objective", "finish_study",
+    "get_active_curriculum",
 ]
 
 
@@ -51,6 +52,10 @@ class GoalBody(Mutation):
 class BuildBody(Mutation):
     preview_id: str = Field(min_length=1)
     selected_direction: str | None = None
+
+
+class ReplanBody(Mutation, ReplanSelection):
+    pass
 
 
 class EntryBody(Mutation):
@@ -96,6 +101,8 @@ class ObjectiveView(Contract):
 class AttemptView(Contract):
     attempt_id: str
     session_id: str
+    curriculum_version: int
+    curriculum_active: bool
     course_id: str
     status: AttemptStatus
     scope: Scope
@@ -109,12 +116,14 @@ class AttemptView(Contract):
     next_action: str
 
 
-def public_attempt(attempt: Attempt, *, retry_available: bool = False) -> AttemptView:
+def public_attempt(attempt: Attempt, *, curriculum_active: bool, retry_available: bool = False) -> AttemptView:
     grade = attempt.result
-    if attempt.status == "open":
-        action = "submit_assessment"
-    elif attempt.status in ("preparing", "grading"):
+    if attempt.status in ("preparing", "grading"):
         action = "retry_assessment" if retry_available else "resume_assessment"
+    elif not curriculum_active:
+        action = "get_active_curriculum"
+    elif attempt.status == "open":
+        action = "submit_assessment"
     elif attempt.course_complete:
         action = "course_complete"
     elif attempt.review_objective_ids:
@@ -123,6 +132,7 @@ def public_attempt(attempt: Attempt, *, retry_available: bool = False) -> Attemp
         action = "resume_session"
     return AttemptView(
         attempt_id=attempt.id, session_id=attempt.session_id, course_id=attempt.course_id,
+        curriculum_version=attempt.curriculum_version, curriculum_active=curriculum_active,
         status=attempt.status, scope=attempt.scope,
         presentation=attempt.prepared.presentation if attempt.prepared else None,
         outcome=grade.outcome if grade else None, feedback=grade.feedback if grade else None,
@@ -138,6 +148,7 @@ def public_attempt(attempt: Attempt, *, retry_available: bool = False) -> Attemp
 class StudyView(Contract):
     session_id: str
     curriculum_version: int
+    curriculum_active: bool
     course_id: str
     objective_id: str | None
     assignment_objective_ids: tuple[str, ...]
@@ -151,6 +162,7 @@ class StudyView(Contract):
     familiarity_note: str | None
     skipped_instruction_objective_ids: tuple[str, ...]
     active_attempt_id: str | None
+    assessment_attempt_ids: tuple[str, ...]
     course_complete: bool
     next_action: NextStudyAction
 
@@ -174,9 +186,11 @@ def next_study_action(exercise: Exercise | None) -> NextStudyAction:
     return "answer_exercise" if exercise is not None else "teach_turn"
 
 
-def public_study(state: TeachingSession, active_attempt_id: str | None = None) -> StudyView:
-    if active_attempt_id is not None:
+def public_study(state: TeachingSession, history: StudyHistory) -> StudyView:
+    if history.active_attempt_id is not None:
         next_action = "resume_assessment"
+    elif not history.curriculum_active:
+        next_action = "get_active_curriculum"
     elif state.course_complete:
         next_action = "course_complete"
     elif state.familiarity_question is not None:
@@ -191,6 +205,7 @@ def public_study(state: TeachingSession, active_attempt_id: str | None = None) -
         next_action = next_study_action(state.pending_exercise)
     return StudyView(
         session_id=state.context.session_id, curriculum_version=state.context.curriculum_version,
+        curriculum_active=history.curriculum_active,
         course_id=state.context.course_id, objective_id=state.objective.id if state.objective else None,
         assignment_objective_ids=tuple(oid for item in state.assignment for oid in item.objective_ids),
         assignment_revision=state.assignment_revision, strategy_id=state.strategy.id,
@@ -199,7 +214,8 @@ def public_study(state: TeachingSession, active_attempt_id: str | None = None) -
         advance_suggestion=state.advance_suggestion if next_action == "advance_objective" else None,
         familiarity_note=state.familiarity_note,
         skipped_instruction_objective_ids=state.skipped_instruction_objective_ids,
-        active_attempt_id=active_attempt_id, course_complete=state.course_complete, next_action=next_action,
+        active_attempt_id=history.active_attempt_id, assessment_attempt_ids=history.assessment_attempt_ids,
+        course_complete=state.course_complete, next_action=next_action,
     )
 
 
@@ -219,11 +235,14 @@ def create_learner_app(
     assessment = AssessmentWorkflow(attempts, assessment_engine)
 
     def study_view(learner_id: str, state: TeachingSession) -> StudyView:
-        return public_study(state, store.pending_attempt(learner_id, state))
+        return public_study(state, store.history(learner_id, state))
 
     def attempt_view(learner_id: str, attempt: Attempt) -> AttemptView:
         pending = attempt.status in ("preparing", "grading")
-        return public_attempt(attempt, retry_available=pending and attempts.can_retry(learner_id, attempt))
+        return public_attempt(
+            attempt, curriculum_active=operations.is_active(learner_id, attempt.curriculum_version),
+            retry_available=pending and attempts.can_retry(learner_id, attempt),
+        )
 
     learner = Depends(sessions.require_learner)
 
@@ -264,9 +283,18 @@ def create_learner_app(
         selection = BuildSelection(preview_id=body.preview_id, selected_direction=body.selected_direction)
         return curriculum.build_curriculum(learner_id, body.request_id, selection)
 
+    @app.get("/curricula/active")
+    def active_roadmap(learner_id: str = learner) -> Roadmap:
+        return curriculum.get_curriculum(learner_id)
+
     @app.get("/curricula/{version}")
     def roadmap(version: int, learner_id: str = learner) -> Roadmap:
         return curriculum.get_curriculum(learner_id, version)
+
+    @app.post("/curricula/{version}/replan")
+    def replan(version: int, body: ReplanBody, learner_id: str = learner) -> Roadmap:
+        selection = ReplanSelection.model_validate(body.model_dump(exclude={"request_id"}))
+        return curriculum.replan_curriculum(learner_id, body.request_id, version, selection)
 
     @app.post("/curricula/{version}/courses/{course_id}/sessions")
     def enter(version: int, course_id: str, body: EntryBody, learner_id: str = learner) -> StudyView:
@@ -337,7 +365,7 @@ def create_learner_app(
     def abandon(attempt_id: str, body: Mutation, learner_id: str = learner) -> AbandonView:
         attempt = assessment.abandon(learner_id, body.request_id, attempt_id)
         state = study.resume_session(learner_id, attempt.session_id)
-        return AbandonView(attempt=public_attempt(attempt), study=study_view(learner_id, state))
+        return AbandonView(attempt=attempt_view(learner_id, attempt), study=study_view(learner_id, state))
 
     @app.post("/attempts/{attempt_id}/issues")
     def report_issue(attempt_id: str, body: ReportBody, learner_id: str = learner) -> AssessmentIssueReceipt:

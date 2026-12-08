@@ -123,9 +123,20 @@ duplicate or stale requests cannot advance twice or close a newer exercise.
 Cover both an ordinary assignment and a focused review assignment. Confirm
 that completing instruction leaves the course awaiting its formal result.
 
-## Further implementation order
+## Implemented curriculum replanning
 
-1. **Replan.** Publish another version, preserve history and scoped evidence,
-   and prevent old operations from changing active progress.
-2. **Worker integration.** Replace the deterministic adapters behind their
-   existing contracts and rerun the workflow tests and LibreChat checks.
+The curriculum workflow freezes the learner reason, expected active version,
+and any owned updated preview before calling the Planner. It accepts a
+structurally valid replacement with a matching goal and direction and a
+rationale. Publication checks that the original is still active and closes
+its unsubmitted attempts in the same transaction.
+
+The learner can read the active roadmap directly and inspect earlier versions,
+study sessions, and assessment results. A previously submitted attempt can
+finish within its original version. New-version course clearance uses that
+version's own evidence. [Research basis for assessment scope](../../../docs/PEDAGOGY-AND-ASSESSMENT.md#how-assessment-supports-course-decisions)
+
+## Further implementation
+
+Replace the deterministic adapters behind their existing contracts and rerun
+the workflow tests and LibreChat checks.

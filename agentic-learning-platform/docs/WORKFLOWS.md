@@ -11,6 +11,7 @@ The demo uses seeded accounts. POST /auth/session signs in and creates an expiri
 | `preview_goal` | POST /goal-previews | Original goal and optional clarification. Return a preview ID and milestones or a clarification prompt. |
 | `build_curriculum` | POST /curricula | Preview ID and chosen or default direction. Publish the first validated plan and return its roadmap. |
 | `get_curriculum` | GET /curricula/{version} | Return the owned roadmap, course availability, and every syllabus, including locked courses. |
+| `get_active_curriculum` | GET /curricula/active | Find the current version for course entry or replanning. |
 | `open_course` | POST /curricula/{version}/courses/{course_id}/sessions | Start or restore a session for an available course. Optionally choose to start as planned. Return a session ID and a familiarity prompt or the initial assignment. |
 | `respond_to_familiarity` | POST /sessions/{id}/familiarity | Reply to the saved question ID or continue as planned. Return at most one follow-up or the objective assignments. |
 | `teach_turn` | POST /sessions/{id}/turns | Learner message or response with the current exercise ID. Set `different_approach` if the learner asks for a different teaching approach. Return the reply, citations where applicable, active objective, and pending exercise or next action. |
@@ -68,7 +69,7 @@ request ID to the original operation and reuses the frozen inputs. While
 that operation is in flight, it returns the current pending state.
 Abandonment returns to the saved assignment and closes any pending
 preparation. Issue reports persist under the owned attempt and item.
-Maintainer adjudication and replan remain separate implementation steps.
+Maintainer adjudication remains a separate implementation step.
 
 The Tutor can recommend switching after a learner request or repeated
 difficulty. The Orchestrator records an accepted switch and sends the
@@ -81,6 +82,22 @@ supported by an independent response to a fresh exercise. It preserves the
 active objective until confirmation. A duplicate confirmation replays its
 saved result. A stale objective, assignment revision, or exercise ID
 cannot advance or close the current work.
+
+## Replan and history
+
+Read the active version before requesting a replan. Supply the reason and
+an owned accepted preview ID if the learner is changing their goal.
+The service freezes the Planner request, validates the complete replacement,
+and checks the expected version again before publication. A failed request
+leaves the active plan in place. A replay returns the originally published
+version with its current active or historical status.
+
+Earlier roadmaps include the saved study session references. A saved session
+shows its attempt references, and an owned attempt can be read with its
+public feedback. A replan closes unsubmitted attempts as superseded.
+Submitted work can finish grading or be retried in its original version.
+Course clearance is calculated separately for each version. New course
+entry and new study mutations use the active version.
 
 The API resolves identity from a server-issued session, never from worker inputs
 or a learner ID in a request body. The local LibreChat integration uses the same

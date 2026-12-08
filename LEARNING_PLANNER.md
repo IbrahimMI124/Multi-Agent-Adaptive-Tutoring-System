@@ -40,7 +40,7 @@ Return structured previews, curriculum proposals, familiarity questions or study
 3. For every course, plan topics in teaching order and map each objective to the outcomes it serves. Mark topics mandatory, recommended, optional, or out of scope.
 4. Check the academic fit of prerequisites against upstream objectives at the required depth. Revise the draft where the topic plans expose missing links. Return the complete proposal for structural validation and publication.
 5. On course entry, ask only about published objectives where familiarity can change the assignment. Follow the shared prompt budget. Recommend the missing work and preserve the inspectable syllabus.
-6. Use graded gaps to recommend targeted review. For an explicit replan, repeat planning and provide a revision rationale.
+6. Use graded gaps to recommend targeted review. For an explicit replan, use the saved plan and learner's reason to propose a complete replacement with a revision rationale. Keep the saved goal and direction unless the Curator supplies a new approved preview. The Curator owns version activation and course clearance.
 
 ### Worked example
 

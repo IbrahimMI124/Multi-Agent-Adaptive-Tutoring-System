@@ -1,4 +1,4 @@
-"""Goal preview, first curriculum publication, and the learner's saved roadmap."""
+"""Goal preview, curriculum publication and replanning, and owned roadmaps."""
 
 from collections.abc import Callable
 from typing import TypeVar
@@ -9,18 +9,25 @@ from pydantic import Field
 from ..agents.planner.agent import Planner
 from ..agents.planner.schemas import (
     BuildInput, BuildRequest, BuildResult, Clarification, GoalInput, GoalPreview, PreviewRequest, PreviewResult,
+    ReplanInput, ReplanProposal, ReplanRequest, ReplanResult,
 )
 from ..contracts.common import Contract, Issue, References, WorkerRequest, WorkerResult
 from ..contracts.models import Course, PublishedCurriculum, SourceReference
-from ..db.repositories import CurriculumIssue, CurriculumRepository, Operation
+from ..db.assessment_repository import AssessmentRepository
+from ..db.repositories import CurriculumIssue, CurriculumRepository, CurriculumRevision, Operation
 
-Result = TypeVar("Result", PreviewResult, BuildResult)
+Result = TypeVar("Result", PreviewResult, BuildResult, ReplanResult)
 
 
 class BuildSelection(Contract):
     preview_id: str = Field(min_length=1)
     selected_direction: str | None = None
     approved_sources: tuple[SourceReference, ...] = ()
+
+
+class ReplanSelection(Contract):
+    reason: str = Field(min_length=1, max_length=4000, pattern=r"\S")
+    updated_preview_id: str | None = Field(default=None, min_length=1, pattern=r"\S")
 
 
 class Preview(Contract):
@@ -34,12 +41,15 @@ class CourseAvailability(Contract):
     available: bool
     blocked_by: tuple[str, ...]
     complete: bool = False
+    session_id: str | None = None
 
 
 class Roadmap(Contract):
     curriculum: PublishedCurriculum
     courses: tuple[CourseAvailability, ...]
     next_action: str = "open_course"
+    active: bool = True
+    revision: CurriculumRevision | None = None
 
 
 def prerequisite_blockers(
@@ -59,6 +69,7 @@ class CurriculumWorkflow:
     def __init__(self, repository: CurriculumRepository, planner: Planner):
         self.repository = repository
         self.planner = planner
+        self.assessments = AssessmentRepository(repository)
 
     def preview_goal(
         self, learner_id: str, request_id: str, goal: str, clarifications: tuple[str, ...] = (),
@@ -108,15 +119,48 @@ class CurriculumWorkflow:
                   request.payload.preview.goal, request.payload.selected_direction)
         return self.get_curriculum(learner_id, version=1)
 
-    def get_curriculum(self, learner_id: str, version: int) -> Roadmap:
-        curriculum = self.repository.get(learner_id, version)
-        completed = self.repository.completions(learner_id, version)
-        predecessors = prerequisite_blockers(curriculum, completed)
-        return Roadmap(curriculum=curriculum, courses=tuple(
+    def replan_curriculum(
+        self, learner_id: str, request_id: str, version: int, selection: ReplanSelection,
+    ) -> Roadmap:
+        self._validate_identity(learner_id, request_id)
+
+        def freeze(db):
+            current, original_preview_id = self.repository.replan_base(db, learner_id, version)
+            updated = None
+            if selection.updated_preview_id is not None:
+                updated = self.repository.owned_preview(db, learner_id, selection.updated_preview_id)
+            return ReplanRequest(
+                request_id=request_id, action="replan_curriculum",
+                references=References(curriculum_version=version, preview_id=selection.updated_preview_id or original_preview_id),
+                payload=ReplanInput(curriculum=current, reason=selection.reason, updated_preview=updated),
+            ).model_dump_json()
+
+        fingerprint = f"{version}:{selection.model_dump_json()}"
+        claim = self.repository.reserve(learner_id, request_id, "replan_curriculum", fingerprint, freeze)
+        request = ReplanRequest.model_validate_json(claim.worker_request_json)
+        preview = request.payload.updated_preview
+        current = request.payload.curriculum
+        self._run(
+            claim, request, ReplanResult, lambda: self.planner.replan_curriculum(request),
+            preview.goal if preview else current.proposal.goal,
+            preview.interpreted_direction if preview else current.proposal.direction,
+            finish=lambda operation, result: self.repository.finish_replan(
+                operation, request, result, self.assessments.supersede_unsubmitted,
+            ),
+        )
+        return self.get_curriculum(learner_id, current.version + 1)
+
+    def get_curriculum(self, learner_id: str, version: int | None = None) -> Roadmap:
+        record = self.repository.read_roadmap(learner_id, version)
+        predecessors = prerequisite_blockers(record.curriculum, record.completed)
+        return Roadmap(curriculum=record.curriculum, courses=tuple(
             CourseAvailability(course=course, available=not predecessors[course.id],
-                               blocked_by=predecessors[course.id], complete=course.id in completed)
-            for course in curriculum.proposal.courses
-        ))
+                               blocked_by=predecessors[course.id], complete=course.id in record.completed,
+                               session_id=record.study_sessions.get(course.id))
+            for course in record.curriculum.proposal.courses
+        ), active=record.active, revision=record.revision,
+            next_action="open_course" if record.active else "get_active_curriculum",
+        )
 
     @staticmethod
     def _validate_identity(learner_id: str, request_id: str) -> None:
@@ -126,6 +170,7 @@ class CurriculumWorkflow:
     def _run(
         self, claim: Operation, request: WorkerRequest, result_type: type[Result],
         invoke: Callable[[], WorkerResult], expected_goal: str, expected_direction: str | None = None,
+        *, finish: Callable[[Operation, Result], str] | None = None,
     ) -> Result:
         if claim.result_json is not None:
             accepted = result_type.model_validate_json(claim.result_json)
@@ -139,6 +184,10 @@ class CurriculumWorkflow:
                 if not report.matches(request):
                     raise ValueError("Planner result references do not match the request")
                 payload = report.output
+                if isinstance(payload, ReplanProposal):
+                    if not payload.rationale.strip():
+                        raise ValueError("Planner did not provide a revision rationale")
+                    payload = payload.proposal
                 if payload is not None and not isinstance(payload, Clarification):
                     if payload.goal != expected_goal or (
                         expected_direction is not None and payload.direction != expected_direction
@@ -152,7 +201,7 @@ class CurriculumWorkflow:
                 report = result_type(
                     request_id=request.request_id, action=request.action, references=request.references, issue=issue,
                 )
-            accepted = result_type.model_validate_json(self.repository.finish(claim, report))
+            accepted = result_type.model_validate_json((finish or self.repository.finish)(claim, report))
         if accepted.issue is not None:
             raise CurriculumIssue(accepted.issue)
         return accepted
