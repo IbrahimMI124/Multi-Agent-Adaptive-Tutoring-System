@@ -39,6 +39,11 @@ services:
     environment:
       - LEARNER_DB=/data/learner.db
       - LEARNER_ACCOUNTS=/run/learner-accounts.json
+      - PLANNER_BASE_URL=${PLANNER_BASE_URL:-}
+      - PLANNER_MODEL=${PLANNER_MODEL:-}
+      - PLANNER_API_KEY=${PLANNER_API_KEY:-}
+      - PLANNER_TIMEOUT_SECONDS=${PLANNER_TIMEOUT_SECONDS:-150}
+      - PLANNER_REASONING_EFFORT=${PLANNER_REASONING_EFFORT:-}
     volumes:
       - learner-data:/data
       - ../learner-accounts.json:/run/learner-accounts.json:ro

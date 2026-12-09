@@ -10,6 +10,7 @@ import secrets
 import tempfile
 import time
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import StreamingResponse
@@ -28,6 +29,7 @@ class Completion(BaseModel):
     messages: list[dict]
     tools: list[dict] = Field(default_factory=list)
     stream: bool = False
+    reasoning_effort: Literal["low", "medium", "high"] | None = None
 
 
 def bridge_key() -> str:
@@ -95,8 +97,11 @@ async def codex_turn(body: Completion) -> dict:
                 "codex", "exec", "--ignore-user-config", "--ignore-rules",
                 "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only",
                 "--model", MODEL, "-C", directory, "--output-schema", str(schema_path),
-                "--output-last-message", str(output_path), "-",
+                "--output-last-message", str(output_path),
             ]
+            if body.reasoning_effort:
+                command.extend(("-c", f'model_reasoning_effort="{body.reasoning_effort}"'))
+            command.append("-")
             process = await asyncio.create_subprocess_exec(
                 *command, stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,

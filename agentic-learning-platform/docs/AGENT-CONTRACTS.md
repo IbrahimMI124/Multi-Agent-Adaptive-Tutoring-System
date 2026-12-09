@@ -41,6 +41,11 @@ The selected MVP route contains required courses. Alternative directions appear 
 
 The replan result echoes the source version and preview references. Use the saved goal and direction for a replan under the same goal. For a changed goal, use the updated preview's goal and interpreted direction. Supply a nonblank rationale. The Orchestrator checks the candidate and expected active version before publishing it.
 
+The model-backed Planner resolves its private draft's source IDs through the
+Teaching Library before returning public source references. Library results
+can provide a paraphrased `coverage_summary` and `coverage_level` for course
+or topic material. Use topic-level material for objective and topic coverage.
+
 ## Tutor action
 
 `teach_turn` receives the plan version, course and objective IDs, assignment, objective statement and depth, selected strategy and its versioned instructions, and a scoped context snapshot. The request includes an instruction to start or the learner's message or exercise answer. Continuation includes the pending exercise and recent turns; remediation includes missed objective IDs and learner-facing assessment feedback.

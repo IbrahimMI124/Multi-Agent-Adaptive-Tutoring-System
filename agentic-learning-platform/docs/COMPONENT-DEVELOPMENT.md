@@ -15,6 +15,7 @@ The component tests use synthetic inputs and deterministic substitutes. After de
 | Area | Implementation entry point | Run this test file |
 | --- | --- | --- |
 | Planner | [Planner interface and request types](../backend/app/agents/planner/agent.py) | `test_planner.py` |
+| Model-backed Planner | [Grounded Planner worker](../backend/app/agents/planner/worker.py) | `test_grounded_planner.py` |
 | Tutor | [Tutor interface and request types](../backend/app/agents/tutor/agent.py) | `test_tutor.py` |
 | Assessment | [Assessment interface and request types](../backend/app/agents/assessment/agent.py) | `test_assessment.py` |
 | Learner Context | [Context projections and updates](../backend/app/agents/learning_context/agent.py) | `test_learning_context.py` |

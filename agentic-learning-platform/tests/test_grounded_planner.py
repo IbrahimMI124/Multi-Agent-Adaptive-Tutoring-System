@@ -1,0 +1,185 @@
+import json
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.agents.assessment.workbench import WorkbenchAssessment
+from app.agents.planner.catalogue import ARCHITECTURE_CATALOGUE, MATERIALS, ArchitectureCatalogue
+from app.agents.planner.schemas import BuildInput, BuildRequest, GoalInput, GoalPreview, PreviewRequest
+from app.agents.planner.worker import GroundedPlanner
+from app.agents.tutor.workbench import WorkbenchTutor
+from app.api.learner_app import create_learner_app
+from app.contracts.common import References
+from app.db.database import OrchestratorDatabase
+from app.seed_curriculum import PROPOSAL
+from app.services.llm_service import ChatCompletionsModel, ModelUnavailable
+
+
+class ModelDouble:
+    def __init__(self, *responses):
+        self.responses = iter(responses)
+        self.requests = []
+
+    def generate(self, instruction, data, schema):
+        self.requests.append((instruction, data, schema))
+        response = next(self.responses)
+        if isinstance(response, Exception):
+            raise response
+        return json.dumps(response)
+
+
+def make_planner(model):
+    return GroundedPlanner(model, ArchitectureCatalogue(), ARCHITECTURE_CATALOGUE)
+
+
+def draft_route():
+    def with_sources(record, *omit, topic_level=False):
+        return {
+            **record.model_dump(mode="json", exclude={"sources", *omit}),
+            "source_ids": [
+                "cmu-sei-architecture-tradeoffs" if topic_level and source.source_id == "cmu-architecture"
+                else source.source_id for source in record.sources
+            ],
+        }
+
+    return {
+        "milestones": [milestone.model_dump(mode="json") for milestone in PROPOSAL.milestones],
+        "prerequisites": [with_sources(edge) for edge in PROPOSAL.prerequisites],
+        "courses": [
+            {
+                **with_sources(course, "topics", "objectives"),
+                "topics": [with_sources(topic, topic_level=True) for topic in course.topics],
+                "objectives": [
+                    with_sources(objective, "course_id", topic_level=True) for objective in course.objectives
+                ],
+            }
+            for course in PROPOSAL.courses
+        ],
+    }
+
+
+def post(client, path, request_id, **payload):
+    response = client.post(path, json={"request_id": request_id, **payload})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_grounded_model_publishes_and_replans_through_learner_api(tmp_path):
+    first = draft_route()
+    first["courses"][0]["title"] = "Behavioral Contracts for Services"
+    replacement = draft_route()
+    replacement["courses"][0]["title"] = "Designing Stable Public Interfaces"
+    replacement["rationale"] = "Focus the foundation on expectations that stay stable through design changes."
+    model = ModelDouble(
+        {"question": "Which kind of software design would you like to learn?"},
+        {"interpreted_direction": "Contracts and trade-offs", "milestones": ["Justify a design"], "alternatives": []},
+        first,
+        {"interpreted_direction": "Stable interfaces", "milestones": ["Explain representation independence"]},
+        replacement,
+    )
+    app = create_learner_app(
+        OrchestratorDatabase(tmp_path / "learner.db"), {"learner": "test-key"}, make_planner(model),
+        WorkbenchTutor(), WorkbenchAssessment(),
+    )
+    with TestClient(app) as api:
+        assert api.post("/auth/session", json={"username": "learner", "password": "test-key"}).status_code == 204
+        goal = "Learn to design software systems"
+        clarification = post(api, "/goal-previews", "explore", goal=goal)
+        assert clarification == {"question": "Which kind of software design would you like to learn?"}
+        preview = post(api, "/goal-previews", "clarified", goal=goal, clarifications=["Service interfaces"])
+        published = post(api, "/curricula", "publish", preview_id=preview["preview_id"])
+        plan = published["curriculum"]["proposal"]
+        assert plan["goal"] == goal and plan["direction"] == "Contracts and trade-offs"
+        assert plan["courses"][0]["title"] == first["courses"][0]["title"]
+        architecture_source = next(m.source for m in MATERIALS if m.source.source_id == "cmu-sei-architecture-tradeoffs")
+        assert plan["courses"][1]["objectives"][0]["sources"][0] == architecture_source.model_dump(mode="json")
+        assert published["courses"][1]["available"] is False
+
+        updated = post(api, "/goal-previews", "new-goal", goal="Design stable interfaces")
+        replanned = post(
+            api, "/curricula/1/replan", "replan", reason="Focus on interfaces", updated_preview_id=updated["preview_id"],
+        )
+        assert replanned["curriculum"]["version"] == 2
+        assert replanned["curriculum"]["proposal"]["courses"][0]["title"] == "Designing Stable Public Interfaces"
+        assert replanned["revision"]["rationale"] == replacement["rationale"]
+        assert not api.get("/curricula/1").json()["active"]
+        assert api.get("/curricula/active").json() == replanned
+    assert model.requests[1][1]["clarifications"] == ["Service interfaces"]
+    assert all("source_id" in source for source in model.requests[2][1]["materials"])
+    assert model.requests[-1][1]["reason"] == "Focus on interfaces"
+
+
+def build_request(**changes):
+    return BuildRequest(
+        request_id="build", action="build_curriculum", references=References(preview_id="preview"),
+        payload=BuildInput(
+            preview=GoalPreview(goal="Software design", interpreted_direction="Interfaces", milestones=("Explain contracts",)),
+            **({"selected_direction": "Interfaces"} | changes),
+        ),
+    )
+
+
+@pytest.mark.parametrize("invalid", ["unapproved", "syllabus_only", "cycle", "disconnected"])
+def test_rejects_invalid_or_ungrounded_drafts(invalid):
+    draft = draft_route()
+    if invalid == "unapproved":
+        draft["courses"][0]["objectives"][0]["source_ids"] = ["invented-reference"]
+    elif invalid == "syllabus_only":
+        draft["courses"][1]["objectives"][0]["source_ids"] = ["cmu-architecture"]
+    elif invalid == "cycle":
+        draft["prerequisites"].append({
+            **draft["prerequisites"][0], "upstream_course_id": "architecture_choices",
+            "downstream_course_id": "interface_contracts", "upstream_objective_ids": ["justify_choice"],
+        })
+    else:
+        draft["milestones"][0]["course_ids"] = ["interface_contracts"]
+    request = build_request()
+    result = make_planner(ModelDouble(draft)).build_curriculum(request)
+    assert result.matches(request) and result.output is None
+    assert result.issue.code == "invalid_output"
+
+
+def test_respects_requested_source_ids_and_reports_coverage_gaps():
+    source = MATERIALS[0].source
+    unknown = source.model_copy(update={"source_id": "unapproved"})
+    model = ModelDouble({"coverage_gap": "Approved sources cover contracts but not this selected direction."})
+    planner = make_planner(model)
+    assert planner.build_curriculum(build_request(approved_sources=(unknown,))).issue.code == "insufficient_coverage"
+    assert model.requests == []
+    request = build_request(approved_sources=(source,))
+    assert planner.build_curriculum(request).issue.code == "insufficient_coverage"
+    _, data, _ = model.requests[0]
+    assert [item["source_id"] for item in data["materials"]] == [source.source_id]
+
+
+def test_model_timeout_returns_retryable_issue_with_the_same_references():
+    request = PreviewRequest(
+        request_id="preview", action="preview_goal", references=References(preview_id="p1"),
+        payload=GoalInput(goal="Learn software architecture"),
+    )
+    result = make_planner(ModelDouble(TimeoutError())).preview_goal(request)
+    assert result.matches(request) and result.issue.code == "unavailable" and result.issue.retryable
+
+
+def test_http_model_sends_schema_and_does_not_expose_upstream_error(monkeypatch):
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx.Response(200, json={"choices": [{"message": {"content": '{"question":"Which area?"}'}}]})
+        return httpx.Response(429, text="Untrusted upstream message")
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        monkeypatch.setattr(httpx, "post", client.post)
+        model = ChatCompletionsModel("http://local-model/v1", "planner-test", "test-key", timeout=2, reasoning_effort="low")
+        assert model.generate("Interpret the goal.", {"goal": "Architecture"}, {"type": "object"}).startswith("{")
+        request = calls[0]
+        payload = json.loads(request.content)
+        assert request.url.path == "/v1/chat/completions" and request.headers["authorization"] == "Bearer test-key"
+        assert payload["model"] == "planner-test" and payload["messages"][1]["role"] == "user"
+        assert payload["reasoning_effort"] == "low"
+        with pytest.raises(ModelUnavailable) as rejected:
+            model.generate("Interpret the goal.", {}, {})
+        assert rejected.value.retryable and "Untrusted" not in str(rejected.value)

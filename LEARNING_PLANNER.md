@@ -70,3 +70,19 @@ Clarify goals that lack a workable direction. Use the available prompt budget fo
 2. Required outcomes, topics, and prerequisite edges resolve to the defined objective records.
 3. Two learners with the same route can receive different work after an optional familiarity exchange on published objectives.
 4. Accepted assessment evidence can yield a targeted review recommendation; explicit replanning yields a validated replacement proposal.
+
+## First model-backed implementation
+
+The [GroundedPlanner](agentic-learning-platform/backend/app/agents/planner/worker.py)
+implements preview, curriculum drafting, and replanning for the initial
+software architecture catalogue. Use the model to interpret a free-form goal
+or ask one focused question. Plan dependencies from the milestone, then
+draft syllabi with observable objectives and demonstration tasks. This
+follows the [assessment research basis](agentic-learning-platform/docs/PEDAGOGY-AND-ASSESSMENT.md#how-assessment-supports-course-decisions).
+
+The model cites catalogue IDs. The worker resolves those to library records,
+requires topic-level sources for topics and objectives, and validates the
+shared plan structure and every course's path to a milestone. Course
+reviewers evaluate whether the selected tasks and sources support their
+intended claims. The first slice uses planned instruction for familiarity
+and leaves review guidance to the accepted assessment feedback.
