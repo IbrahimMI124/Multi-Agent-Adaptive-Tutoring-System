@@ -35,11 +35,17 @@ The selected MVP route contains required courses. Alternative directions appear 
 | --- | --- | --- |
 | `preview_goal` | Goal and optional goal clarifications | Goal preview or clarification question |
 | `build_curriculum` | Accepted preview and selected direction; optional approved source references | Complete curriculum proposal |
-| `check_familiarity` | Published plan and course; relevant familiarity or assessment evidence; optional answer with its question ID; remaining prompt budget | Question with objective IDs, or study recommendations |
-| `recommend_review` | Published plan, assessed course, accepted objective evidence, and current assignment | Scoped study recommendations, possibly empty |
+| `check_familiarity` | Published plan and course; relevant familiarity or assessment evidence; saved question and matching learner answer when replying; remaining prompt budget | Question with objective IDs, or study recommendations |
+| `recommend_review` | Published plan, assessed course and attempt, validated objective evidence from that attempt, and current assignment | Scoped review recommendations citing the supporting gaps, possibly empty |
 | `replan_curriculum` | Current plan and reason, with updated preview for a changed goal; optional source references | Complete replacement proposal and revision rationale |
 
 The replan result echoes the source version and preview references. Use the saved goal and direction for a replan under the same goal. For a changed goal, use the updated preview's goal and interpreted direction. Supply a nonblank rationale. The Orchestrator checks the candidate and expected active version before publishing it.
+
+For review after a completion or verification grade, return promptly without
+external model calls in the workbench. The Orchestrator accepts guidance only
+for outstanding mandatory objectives with matching evidence from the validated
+attempt. It saves the grade, evidence, and review assignment together. Missing
+or invalid recommendations use the standard review assignment.
 
 The model-backed Planner resolves its private draft's source IDs through the
 Teaching Library before returning public source references. Library results

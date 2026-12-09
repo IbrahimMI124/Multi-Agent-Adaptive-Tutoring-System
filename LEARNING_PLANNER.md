@@ -84,5 +84,20 @@ The model cites catalogue IDs. The worker resolves those to library records,
 requires topic-level sources for topics and objectives, and validates the
 shared plan structure and every course's path to a milestone. Course
 reviewers evaluate whether the selected tasks and sources support their
-intended claims. The first slice uses planned instruction for familiarity
-and leaves review guidance to the accepted assessment feedback.
+intended claims.
+
+Course entry and review use local rules over evidence the Orchestrator
+supplies. For familiarity, show the mandatory objectives in syllabus order.
+Use the learner's explicit selection for that exact saved question, with
+one focused follow-up if the selection is unclear. Keep the normal study
+assignment for unresolved objectives. The numbered choices and one
+follow-up are MVP interaction choices to validate with learners. The
+[research basis](agentic-learning-platform/docs/PEDAGOGY-AND-ASSESSMENT.md#how-assessment-supports-course-decisions)
+keeps self-report separate from the formal evidence required for clearance.
+
+For review, cite evidence from the specific completion or verification
+attempt and give a next practice step for its unresolved objectives.
+Distinguish incomplete work from an inconclusive judgment and keep the
+assessment feedback available. The Orchestrator applies recommendations
+to the outstanding scope and fills gaps in the recommendations with its
+standard review assignment.

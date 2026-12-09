@@ -145,6 +145,11 @@ def public_attempt(attempt: Attempt, *, curriculum_active: bool, retry_available
     )
 
 
+class ReviewGuidance(Contract):
+    objective_ids: tuple[str, ...]
+    reason: str
+
+
 class StudyView(Contract):
     session_id: str
     curriculum_version: int
@@ -152,6 +157,7 @@ class StudyView(Contract):
     course_id: str
     objective_id: str | None
     assignment_objective_ids: tuple[str, ...]
+    review_guidance: tuple[ReviewGuidance, ...]
     assignment_revision: int
     strategy_id: str
     strategy_version: int
@@ -208,6 +214,10 @@ def public_study(state: TeachingSession, history: StudyHistory) -> StudyView:
         curriculum_active=history.curriculum_active,
         course_id=state.context.course_id, objective_id=state.objective.id if state.objective else None,
         assignment_objective_ids=tuple(oid for item in state.assignment for oid in item.objective_ids),
+        review_guidance=tuple(
+            ReviewGuidance(objective_ids=item.objective_ids, reason=item.reason)
+            for item in state.assignment if item.action == "review" and state.remediation is not None
+        ),
         assignment_revision=state.assignment_revision, strategy_id=state.strategy.id,
         strategy_version=state.strategy.version, recent_turns=state.context.transcript[-8:],
         pending_exercise=state.pending_exercise, familiarity_question=state.familiarity_question,
@@ -232,7 +242,7 @@ def create_learner_app(
     study = CourseStudy(store, planner)
     teaching = Orchestrator(store, tutor)
     attempts = AssessmentRepository(operations)
-    assessment = AssessmentWorkflow(attempts, assessment_engine)
+    assessment = AssessmentWorkflow(attempts, assessment_engine, planner)
 
     def study_view(learner_id: str, state: TeachingSession) -> StudyView:
         return public_study(state, store.history(learner_id, state))

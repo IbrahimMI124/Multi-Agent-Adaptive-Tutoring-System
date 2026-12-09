@@ -46,6 +46,7 @@ class FamiliarityInput(Contract):
     evidence: tuple[Evidence, ...] = ()
     answer: FamiliarityAnswer | None = None
     remaining_prompt_budget: int = Field(ge=0, le=2)
+    question: FamiliarityQuestion | None = None
 
 
 class Recommendations(Contract):

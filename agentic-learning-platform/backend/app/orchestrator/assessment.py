@@ -6,10 +6,12 @@ from uuid import uuid4
 
 from ..agents.assessment.agent import AssessmentEngine
 from ..agents.assessment.schemas import (
-    Answer, Exclusions, GradeInput, GradeRequest, GradeResult, PrepareInput, PrepareRequest, PrepareResult, Scope,
+    Answer, Exclusions, GradeInput, GradeRequest, GradeResult, Graded, PrepareInput, PrepareRequest, PrepareResult, Scope,
     prompt_fingerprint,
 )
 from ..agents.learning_context.agent import append_evidence
+from ..agents.planner.agent import Planner
+from ..agents.planner.schemas import ReviewInput, ReviewRequest, ReviewResult
 from ..agents.tutor.schemas import Remediation, TeachResult
 from ..contracts.common import Issue, References
 from ..contracts.events import Evidence
@@ -25,10 +27,11 @@ from .orchestrator import TeachingSession
 
 
 class AssessmentWorkflow:
-    def __init__(self, repository: AssessmentRepository, engine: AssessmentEngine):
+    def __init__(self, repository: AssessmentRepository, engine: AssessmentEngine, planner: Planner | None = None):
         self.repository = repository
         self.operations = repository.operations
         self.engine = engine
+        self.planner = planner
 
     def finish_study(
         self, learner_id: str, request_id: str, session_id: str, assignment_revision: int,
@@ -203,6 +206,9 @@ class AssessmentWorkflow:
             result = None
             issue = Issue(code="invalid_output", reason="Assessment grading returned an invalid report")
 
+        evidence = self._grade_evidence(attempt, result) if result is not None else ()
+        review = self._recommend_review(learner_id, claim.request_id, attempt, evidence)
+
         def accept(db: sqlite3.Connection) -> str | None:
             current = self.repository.get_in(db, learner_id, attempt_id)
             if current.status != "grading":
@@ -213,7 +219,7 @@ class AssessmentWorkflow:
                 assert result is not None
                 updated = self._apply_grade(db, learner_id, current.model_copy(update={
                     "status": "graded", "result": result, "issue": None,
-                }))
+                }), evidence, review)
             self.repository.save(db, learner_id, updated)
             return None if issue and issue.retryable else updated.model_dump_json()
 
@@ -312,15 +318,65 @@ class AssessmentWorkflow:
             prompt_fingerprints=tuple(dict.fromkeys(prompt_fingerprint(item.prompt) for item in items)),
         )
 
-    def _apply_grade(self, db: sqlite3.Connection, learner_id: str, attempt: Attempt) -> Attempt:
-        grade = attempt.result
-        assert grade is not None
-        state = self.repository.study(db, learner_id, attempt.session_id)
-        evidence = tuple(Evidence(
+    @staticmethod
+    def _grade_evidence(attempt: Attempt, grade: Graded) -> tuple[Evidence, ...]:
+        return tuple(Evidence(
             id=f"{attempt.id}:{entry.objective_id}", kind="graded_assessment", origin_id=attempt.id,
             curriculum_version=attempt.curriculum_version, course_id=attempt.course_id,
             objective_id=entry.objective_id, status=entry.status, basis=entry.basis,
         ) for entry in grade.objective_evidence)
+
+    def _recommend_review(
+        self, learner_id: str, request_id: str, attempt: Attempt, evidence: tuple[Evidence, ...],
+    ) -> dict[str, StudyRecommendation]:
+        if self.planner is None or attempt.scope.purpose == "targeted_check":
+            return {}
+        gaps = {e.id: e.objective_id for e in evidence if e.status in ("partial", "not_demonstrated", "inconclusive")}
+        if not gaps:
+            return {}
+        with self.operations.database.transaction() as db:
+            row = self.operations._curriculum_row(db, learner_id, attempt.curriculum_version)
+            if not row["active"]:
+                return {}
+            curriculum = self.operations._published(row)
+            state = self.repository.study(db, learner_id, attempt.session_id)
+        request = ReviewRequest(
+            request_id=request_id, action="recommend_review", references=self._refs(attempt),
+            payload=ReviewInput(
+                curriculum=curriculum, course_id=attempt.course_id, evidence=evidence, assignment=state.assignment,
+            ),
+        )
+        try:
+            raw = self.planner.recommend_review(request)
+            if not isinstance(raw, ReviewResult):
+                return {}
+            report = ReviewResult.model_validate_json(raw.model_dump_json())
+        except (TimeoutError, ValueError):
+            return {}
+        if not report.matches(request) or report.output is None:
+            return {}
+        accepted = {}
+        for item in report.output.recommendations:
+            ids = set(item.objective_ids)
+            if (
+                item.action != "review" or item.course_id != attempt.course_id or not item.reason.strip()
+                or len(ids) != len(item.objective_ids) or ids.intersection(accepted)
+                or any(ref not in gaps for ref in item.evidence_refs)
+                or {gaps[ref] for ref in item.evidence_refs} != ids
+            ):
+                return {}
+            for objective in item.objective_ids:
+                refs = tuple(ref for ref in item.evidence_refs if gaps[ref] == objective)
+                accepted[objective] = item.model_copy(update={"objective_ids": (objective,), "evidence_refs": refs})
+        return accepted
+
+    def _apply_grade(
+        self, db: sqlite3.Connection, learner_id: str, attempt: Attempt,
+        evidence: tuple[Evidence, ...], review: dict[str, StudyRecommendation],
+    ) -> Attempt:
+        grade = attempt.result
+        assert grade is not None
+        state = self.repository.study(db, learner_id, attempt.session_id)
         state = state.model_copy(update={"context": append_evidence(state.context, evidence)})
         if attempt.scope.purpose == "targeted_check":
             self.repository.save_study(db, learner_id, state)
@@ -341,10 +397,17 @@ class AssessmentWorkflow:
         )
         if outstanding:
             ids = tuple(o.id for o in outstanding)
+            fallback = StudyRecommendation(
+                course_id=course_id, objective_ids=ids, action="review", reason="Review the objectives still outstanding.",
+            )
+            assignment = (fallback,)
+            if review.keys() & set(ids) and self.operations._curriculum_row(db, learner_id, version)["active"]:
+                assignment = tuple(
+                    review[objective] if objective in review else fallback.model_copy(update={"objective_ids": (objective,)})
+                    for objective in ids
+                )
             updates.update(
-                objective=outstanding[0], assignment=(StudyRecommendation(
-                    course_id=course_id, objective_ids=ids, action="review", reason="Review the objectives still outstanding.",
-                ),),
+                objective=outstanding[0], assignment=assignment,
                 assignment_revision=state.assignment_revision + 1,
                 remediation=Remediation(missed_objective_ids=ids, feedback=grade.feedback),
             )

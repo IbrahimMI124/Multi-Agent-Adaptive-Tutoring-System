@@ -15,6 +15,7 @@ from .schemas import (
     BuildRequest, BuildResult, Clarification, FamiliarityRequest, FamiliarityResult, GoalPreview,
     PreviewRequest, PreviewResult, ReplanProposal, ReplanRequest, ReplanResult, ReviewRequest, ReviewResult,
 )
+from .study import check_familiarity, recommend_review
 
 PreviewDraft = TypeAdapter(PreviewDirection | Clarification)
 PlanningDraft = TypeAdapter(RouteDraft | CoverageGap)
@@ -78,14 +79,10 @@ class GroundedPlanner:
         return self._run(request, ReplanResult, replan)
 
     def check_familiarity(self, request: FamiliarityRequest) -> FamiliarityResult:
-        return self._run(request, FamiliarityResult, lambda: Issue(
-            code="unavailable", reason="Continue with the planned instruction for this Planner slice.",
-        ))
+        return self._run(request, FamiliarityResult, lambda: check_familiarity(request))
 
     def recommend_review(self, request: ReviewRequest) -> ReviewResult:
-        return self._run(request, ReviewResult, lambda: Issue(
-            code="unavailable", reason="Use the accepted assessment feedback to guide review.",
-        ))
+        return self._run(request, ReviewResult, lambda: recommend_review(request))
 
     def _route(
         self, goal: str, direction: str, requested: tuple[SourceReference, ...], context: dict,

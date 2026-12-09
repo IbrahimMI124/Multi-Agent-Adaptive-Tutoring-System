@@ -110,6 +110,90 @@ def test_grounded_model_publishes_and_replans_through_learner_api(tmp_path):
     assert model.requests[-1][1]["reason"] == "Focus on interfaces"
 
 
+@pytest.mark.parametrize("follow_up", ["yes", "still unsure"])
+def test_grounded_familiarity_uses_explicit_answers_and_preserves_full_assessment(tmp_path, follow_up):
+    accounts = {"a": "secret-a", "b": "secret-b"}
+    preview = {"interpreted_direction": "Interfaces", "milestones": ["Explain contracts"]}
+    model = ModelDouble(preview, draft_route(), preview, draft_route())
+
+    def make_app():
+        return create_learner_app(
+            OrchestratorDatabase(tmp_path / "study.db"), accounts, make_planner(model),
+            WorkbenchTutor(), WorkbenchAssessment(),
+        )
+
+    def open_course(api, learner):
+        assert api.post("/auth/session", json={"username": learner, "password": accounts[learner]}).status_code == 204
+        selected = post(api, "/goal-previews", "preview", goal="Software architecture")
+        post(api, "/curricula", "publish", preview_id=selected["preview_id"])
+        return post(api, "/curricula/1/courses/interface_contracts/sessions", "open", start_as_planned=False)
+
+    app = make_app()
+    with TestClient(app) as a, TestClient(app) as b:
+        known = open_course(a, "a")
+        unsure = open_course(b, "b")
+        question = known["familiarity_question"]
+        assert question == unsure["familiarity_question"]
+        assert question["objective_ids"] == ["spec_parts", "abstraction"]
+        assert all(objective.statement in question["prompt"] for objective in PROPOSAL.courses[0].objectives)
+        confirmed = post(
+            a, f"/sessions/{known['session_id']}/familiarity", "answer-a", question_id=question["id"], answer="All.",
+        )
+        assert confirmed["skipped_instruction_objective_ids"] == question["objective_ids"]
+        assert confirmed["next_action"] == "start_completion_assessment"
+        check = post(a, f"/sessions/{known['session_id']}/assessments", "formal")
+        assert check["scope"]["objective_ids"] == question["objective_ids"]
+        session = f"/sessions/{unsure['session_id']}"
+        ambiguous = post(
+            b, session+"/familiarity", "answer-b", question_id=question["id"], answer="I'm unsure about 1.",
+        )
+        follow = ambiguous["familiarity_question"]
+        assert follow["id"] != question["id"] and follow["objective_ids"] == ["spec_parts"]
+        assert not ambiguous["skipped_instruction_objective_ids"]
+
+    with TestClient(make_app()) as b:
+        assert b.post("/auth/session", json={"username": "b", "password": accounts["b"]}).status_code == 204
+        assert b.get(session).json()["familiarity_question"] == follow
+        response = post(b, session+"/familiarity", "answer-c", question_id=follow["id"], answer=follow_up)
+        assert response["familiarity_question"] is None
+        assert response["assignment_objective_ids"] == (
+            ["abstraction"] if follow_up == "yes" else ["spec_parts", "abstraction"]
+        )
+        assert response["skipped_instruction_objective_ids"] == (["spec_parts"] if follow_up == "yes" else [])
+    assert len(model.requests) == 4
+
+
+def test_grounded_review_is_derived_from_the_current_completion_grade(tmp_path):
+    preview = {"interpreted_direction": "Interfaces", "milestones": ["Explain contracts"]}
+    model = ModelDouble(preview, draft_route())
+    app = create_learner_app(
+        OrchestratorDatabase(tmp_path / "review.db"), {"a": "secret"}, make_planner(model),
+        WorkbenchTutor(), WorkbenchAssessment(),
+    )
+    with TestClient(app) as api:
+        assert api.post("/auth/session", json={"username": "a", "password": "secret"}).status_code == 204
+        goal = post(api, "/goal-previews", "preview", goal="Software architecture")
+        post(api, "/curricula", "publish", preview_id=goal["preview_id"])
+        state = post(api, "/curricula/1/courses/interface_contracts/sessions", "open", start_as_planned=True)
+        session = f"/sessions/{state['session_id']}"
+        post(api, session+"/finish-study", "finish", assignment_revision=state["assignment_revision"])
+        attempt = post(api, session+"/assessments", "prepare")
+        spec, abstraction = attempt["presentation"]["items"]
+        grade = post(api, f"/attempts/{attempt['attempt_id']}/submission", "grade", answers=[
+            {"item_id": spec["id"], "text": "The caller must satisfy the precondition. The function guarantees the postcondition.",
+             "working": "Apply the obligations to the scenario."},
+            {"item_id": abstraction["id"], "text": "", "working": ""},
+        ])
+        review = api.get(session).json()
+        assert not grade["course_complete"] and grade["review_objective_ids"] == ["abstraction"]
+        assert review["assignment_objective_ids"] == ["abstraction"]
+        assert review["review_guidance"] == [{
+            "objective_ids": ["abstraction"],
+            "reason": "Review this objective and try a fresh practice task before verification.",
+        }]
+    assert len(model.requests) == 2
+
+
 def build_request(**changes):
     return BuildRequest(
         request_id="build", action="build_curriculum", references=References(preview_id="preview"),
