@@ -61,6 +61,7 @@ Suppose the learner can compute a tensor product but gives the output dimensions
 ## 8. Decision Rules
 
 - Match cognitive demand to the objective. Supported formats are selected response, short text, numeric answer with stated units, worked solution, written explanation, and applied scenario. Closed criteria specify accepted values or text, normalization rules, and numeric tolerance where relevant. Open criteria specify observable rubric levels.
+- Evaluate required reasoning wherever supplied. For rubric criteria, evaluate the answer and working together; an empty separate working field does not itself prove that reasoning is missing. Deterministic checks that cannot evaluate reasoning in the answer require separate working and cap an otherwise correct result when it is absent.
 - Freeze criteria before presentation. Learner context can inform preparation and presentation. Scoring uses the saved task, criteria, keys, permitted excerpts, and the response. Feedback uses the completed judgments and any permitted presentation preferences.
 - Assess only the declared scope. Keep deterministic scoring, rubric judgments, and displayed feedback traceable to item IDs, criterion IDs, and objective IDs.
 - Use the [assessment policy](agentic-learning-platform/docs/REQUIREMENTS.md#assessment-policy-v1) for blanks, required reasoning, mixed outcomes, freshness, and evidence eligibility. A pass in verification applies to its scope; the Curator evaluates course completion across the series.

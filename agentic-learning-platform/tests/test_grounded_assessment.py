@@ -17,7 +17,7 @@ class Model:
     def generate(self, instruction, payload, schema):
         self.inputs.append(payload)
         if 'materials' in payload: return self.prepared.model_dump_json()
-        return json.dumps({'judgments': [{'criterion_id': x['criterion']['id'], 'objective_id': x['criterion']['objective_id'], 'item_id': x['item']['presentation']['id'], 'answer_ref': x['item']['presentation']['id'], 'outcome': 'met', 'rationale': 'Meets criterion.'} for x in payload['criteria']]})
+        return json.dumps({'judgments': [{'criterion_id': x['criterion']['id'], 'objective_id': x['criterion']['objective_id'], 'item_id': x['item']['presentation']['id'], 'answer_ref': x['item']['presentation']['id'], 'outcome': 'partially_met' if x['answer']['text'] == 'answer' and not x['answer']['working'] else 'met', 'rationale': 'Judged against the saved criterion.'} for x in payload['criteria']]})
 
 def requests():
     refs = References(curriculum_version=1, course_id=CONTRACTS.id, attempt_id='attempt')
@@ -177,3 +177,64 @@ def test_model_transport_does_not_expose_upstream_error(monkeypatch):
         else:
             raise AssertionError('Expected a retryable model error')
     assert requests_seen[0].url.path == '/v1/chat/completions'
+
+
+def test_rubric_reasoning_in_answer_is_accepted_by_worker_and_orchestrator():
+    request, prepared = requests()
+    snap = prepared.snapshot
+    answers = tuple(Answer(item_id=i.presentation.id, text='A complete answer with the explanation included.', working='') for i in snap.items)
+    grade = GroundedAssessment(Model(prepared), Library()).grade_submission(GradeRequest(request_id='grade', action='grade_submission', references=request.references, payload=GradeInput(snapshot=snap, answers=answers)))
+    attempt = Attempt(id='attempt', session_id='s', curriculum_version=1, course_id=CONTRACTS.id, scope=snap.scope, status='grading', prepared=prepared, answers=answers)
+    assert grade.output.outcome == 'passed' and valid_grade(attempt, grade.output)
+
+
+def test_preparation_coverage_gap_is_scoped_and_actionable():
+    request, _ = requests()
+    class GapModel:
+        def generate(self, *args):
+            return json.dumps({'coverage_gap': 'The source lacks the required detail.', 'objective_ids': ['abstraction']})
+    result = GroundedAssessment(GapModel(), Library()).prepare_assessment(request)
+    assert result.issue.code == 'target_ungrounded' and result.issue.affected_refs == ('abstraction',)
+    class ForeignGap:
+        def generate(self, *args):
+            return json.dumps({'coverage_gap': 'Outside scope.', 'objective_ids': ['other']})
+    assert GroundedAssessment(ForeignGap(), Library()).prepare_assessment(request).issue.code == 'invalid_output'
+
+
+def test_runtime_reserves_more_than_model_timeout(monkeypatch, tmp_path):
+    import app.assessment_runtime as runtime
+    material = tmp_path / 'material.json'; material.write_text('{}')
+    accounts = tmp_path / 'accounts.json'; accounts.write_text('{"learner": "secret"}')
+    for key, value in {'LEARNER_DB':str(tmp_path / 'state.db'), 'LEARNER_ACCOUNTS':str(accounts), 'ASSESSMENT_BASE_URL':'http://localhost:1/v1', 'ASSESSMENT_MODEL':'test', 'ASSESSMENT_API_KEY':'test', 'ASSESSMENT_MATERIALS':str(material), 'ASSESSMENT_TIMEOUT_SECONDS':'150'}.items():
+        monkeypatch.setenv(key, value)
+    captured = {}
+    def factory(*args, **kwargs):
+        captured.update(kwargs); return 'app'
+    monkeypatch.setattr(runtime, 'create_learner_app', factory)
+    assert runtime.create_app() == 'app'
+    assert captured['worker_lease_seconds'] == 160
+
+
+def test_invalid_generated_preparation_can_be_retried_without_replacing_attempt(tmp_path):
+    from app.agents.planner.workbench import WorkbenchPlanner
+    from app.db.database import OrchestratorDatabase
+    from app.db.repositories import CurriculumRepository
+    from app.db.study_repository import StudyRepository
+    from app.db.assessment_repository import AssessmentRepository
+    from app.orchestrator.workflows import BuildSelection, CurriculumWorkflow
+    from app.orchestrator.study import CourseStudy
+    from app.orchestrator.assessment import AssessmentWorkflow
+    from app.orchestrator.assessment_state import StartSelection
+    class InvalidModel:
+        def generate(self, *args): return '{}'
+    ops = CurriculumRepository(OrchestratorDatabase(tmp_path / 'retry.db'))
+    planner = WorkbenchPlanner(); curriculum = CurriculumWorkflow(ops, planner)
+    preview = curriculum.preview_goal('a', 'preview', 'Software architecture')
+    curriculum.build_curriculum('a', 'publish', BuildSelection(preview_id=preview.preview_id))
+    state = CourseStudy(StudyRepository(ops), planner).open_course('a', 'open', 1, CONTRACTS.id)
+    workflow = AssessmentWorkflow(AssessmentRepository(ops), GroundedAssessment(InvalidModel(), Library()))
+    workflow.finish_study('a', 'finish', state.context.session_id, state.assignment_revision)
+    attempt = workflow.start('a', 'start', state.context.session_id, StartSelection())
+    assert attempt.status == 'preparing' and attempt.issue.retryable and attempt.issue.code == 'invalid_output'
+    resumed = workflow.retry('a', 'retry', attempt.id)
+    assert resumed.id == attempt.id and resumed.status == 'preparing' and resumed.issue.retryable

@@ -34,11 +34,11 @@ class ApprovedMaterials:
 
 
 def create_app():
-    timeout = float(os.getenv('ASSESSMENT_TIMEOUT_SECONDS', '20'))
-    if not math.isfinite(timeout) or not 0 < timeout < 30:
-        raise ValueError('ASSESSMENT_TIMEOUT_SECONDS must be positive and shorter than the 30-second operation lease')
+    timeout = float(os.getenv('ASSESSMENT_TIMEOUT_SECONDS', '150'))
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError('ASSESSMENT_TIMEOUT_SECONDS must be finite and positive')
     model = ChatCompletionsModel(os.environ['ASSESSMENT_BASE_URL'], os.environ['ASSESSMENT_MODEL'], os.environ['ASSESSMENT_API_KEY'], timeout)
     library = ApprovedMaterials(os.environ['ASSESSMENT_MATERIALS'])
     database = OrchestratorDatabase(Path(os.environ['LEARNER_DB']))
     accounts = json.loads(Path(os.environ['LEARNER_ACCOUNTS']).read_text())
-    return create_learner_app(database, accounts, WorkbenchPlanner(), WorkbenchTutor(), GroundedAssessment(model, library))
+    return create_learner_app(database, accounts, WorkbenchPlanner(), WorkbenchTutor(), GroundedAssessment(model, library), worker_lease_seconds=timeout + 10)
