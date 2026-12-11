@@ -9,3 +9,7 @@ The tests use an in-memory model double and synthetic approved material. They do
 - The repository-level integration test publishes the seeded route, opens a course, confirms the assignment, prepares and submits the assessment through the real Orchestrator workflow, and checks course clearance, successor availability, and replay.
 - The authenticated HTTP integration test exercises sign-in, publication, course entry, study confirmation, preparation and submission. It checks the public response does not expose the reference solution or scoring rules.
 - Additional adversarial tests reject a fabricated source URL and direct answer disclosure. A mocked HTTP transport checks that rate limiting is retryable and does not expose upstream error details.
+
+Additional regressions check that reasoning in the answer is accepted for rubric grading, that scoped coverage gaps are reported without accepting foreign objectives, and that the runtime operation lease exceeds the model timeout.
+
+A further regression verifies that malformed generated preparation remains retryable under the same assessment attempt.

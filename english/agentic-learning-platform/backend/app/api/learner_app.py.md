@@ -25,3 +25,5 @@ Each objective result based on exactly one item includes a public note explainin
 The objective-advance route takes the saved assignment revision, current objective ID, and an optional exact exercise ID when the learner sets it aside. It returns the remaining study action. A turn and resume surface a suggestion only while the accepted suggestion applies. When all assigned instruction is complete, study offers finish-study confirmation.
 
 The learner can ask for the active roadmap directly, read a named version, or explicitly request a replacement for the expected active version. Roadmaps include owned session references. Study history includes the session’s assessment IDs. Attempt displays identify the original version and whether it is active. Previously submitted grading can still be inspected or retried in history.
+
+The app factory accepts an optional worker lease duration. It defaults to 30 seconds; the model-backed Assessment runtime sets a longer lease than its model timeout so slow preparation and grading can finish before the reservation expires.
