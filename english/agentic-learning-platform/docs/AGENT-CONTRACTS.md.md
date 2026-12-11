@@ -1,0 +1,13 @@
+# Data exchanged with learning workers
+
+Worker requests include originating action, request ID, and scoped references. Results echo those identifiers and supply either typed output or an issue. Planner previews and proposals follow the published course and objective references. Tutor requests are scoped to an owned objective and carry the saved strategy, current exercise, approved sources, relevant evidence, and conversation.
+
+A learner request to change teaching sets the different-approach flag. A reconsideration advisory can name one of guided practice, guided questioning, or worked example. Difficulty uses a dedicated observation kind. The Orchestrator validates and applies any switch on the next turn. Evidence records retain their originating event, and summaries retain a scoped cursor.
+
+Assessment preparation receives authorized scope, syllabus, policy, and exclusions and returns the public presentation and private snapshot. Grading uses that snapshot and frozen submission. The validated outcomes and objective evidence feed the course-completion rules.
+
+When difficulty drives a strategy switch, link at least one accepted observation to the learner’s matching exercise submission. Every criterion judgment points to the exact frozen response by item ID, including a blank.
+
+A Tutor advisory to move on refers to the current objective and cites a demonstrated independent response to the matching fresh exercise. Preserve pending work and previously logged assistance. The learner confirms whether to advance.
+
+A replan report echoes the source version and preview reference. Its replacement preserves the accepted goal and direction or uses them from the updated preview. A nonblank rationale accompanies the full proposal. Activation remains an Orchestrator operation.
