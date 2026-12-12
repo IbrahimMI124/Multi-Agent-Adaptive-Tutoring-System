@@ -15,3 +15,9 @@ A later repeated test used eight provisional reference examples. Fifteen of sixt
 One later real-model freshness preparation passed the local lexical screen and returned a different scenario. Its temporary material was a test paraphrase, not an admitted excerpt. One example cannot prove semantic freshness.
 
 After the later Assessment changes, the expanded automated suite passed 90 tests. This checks the implemented scenarios but does not establish that the model grades all answers correctly.
+
+A later disposable probe injected invalid output on the first grading call, then called the real model on retry. It observed the same saved attempt, answers and model input and a successfully graded result. The initial failure was simulated, and this one result does not establish accuracy or a reliability rate. File-bound operator review records are available, but no independent review or rights clearance has been claimed. Near-duplicate generated questions are screened locally; semantic, scenario, value and answer freshness remain unproven.
+
+In the initial expanded real-model cases, both missing-reasoning and missing-removal trials matched twice each, while four working-only trials yielded three invalid outputs and a timeout. A synthetic diagnostic showed the model returning `working` instead of the required item ID for `answer_ref`. The updated instruction explicitly names the correct reference. This does not guarantee model compliance; the original failures are retained.
+
+A broader follow-up matched 22 of 24 provisional outcomes, including three blanks handled locally; the two remaining model calls timed out. After explicitly requiring item ID as the answer reference, four targeted working-only trials matched their provisional outcomes. Neither small run proves reliability or independently reviews the answer labels.

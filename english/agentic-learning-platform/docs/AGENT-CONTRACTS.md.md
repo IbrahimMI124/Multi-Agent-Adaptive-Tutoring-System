@@ -17,3 +17,5 @@ For rubric criteria, assess reasoning in either answer or working. An empty sepa
 The novelty handoff includes earlier shown prompts for a conservative lexical comparison. Scenario, value and answer fingerprint exclusions are rejected if the worker cannot enforce them.
 
 Raw earlier prompts are screened locally and are not sent to the generation model.
+
+Optional criterion mappings identify public expectation indexes, with unique in-range validation and backward-compatible absence. Feedback uses mapped public expectations for unresolved criteria, or all public expectations when any unresolved mapping is absent. Both answer and working must be blank for no-response. Local freshness also screens reordered-token overlap within the new batch and against history; semantic review remains necessary.

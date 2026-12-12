@@ -7,3 +7,7 @@ The worker's model endpoint, model name, API key, and timeout come from Assessme
 The file does not automatically discover, verify, or approve university material. It also does not turn the workbench Planner or Tutor into completed model-backed workers. The operator needs a compatible model service and reviewed material before this runtime can exercise real model-backed assessment.
 
 The material file rejects blank excerpts, incomplete provenance, non-HTTPS source links, and repeated source IDs for one objective. Those checks do not establish academic correctness or grant excerpt rights.
+
+The operator can set `ASSESSMENT_REQUIRE_REVIEWED_MATERIALS=1` and supply `ASSESSMENT_MATERIALS_REVIEW`. Before constructing the library, the runtime validates that the review record approves teaching materials, names a reviewer and review date, describes the checks, and matches the exact file digest. A supplied record is checked even without the requirement flag. The default preserves existing configurations and does not prove review occurred. The record is an operator attestation, not independently verified identity, correctness, or permission.
+
+The runtime hashes and parses the same in-memory bytes, avoiding a separate file read between validation and use. The enforcement setting accepts only `0` or `1`; another value stops startup instead of silently disabling enforcement.

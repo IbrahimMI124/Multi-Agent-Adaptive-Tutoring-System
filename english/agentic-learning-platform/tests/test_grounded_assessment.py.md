@@ -17,3 +17,17 @@ A further regression verifies that malformed generated preparation remains retry
 New regression cases cover close prompt rewording, public-only feedback, malformed grading retry using the same submission, material file validation, and reference-case category coverage.
 
 Oversized prior prompts are rejected before a model call, keeping the local comparison bounded.
+
+Further tests distinguish fixed public feedback for blank, unscorable, partial, and incorrect answers and check private rationales and keys are absent. Review-record tests check exact file and purpose binding and reject missing reviewer, notes, date, or approval. A runtime test checks that the required-review mode refuses to start without a record.
+
+A further test rejects near-duplicate questions returned in the same generation batch.
+
+The runtime is also exercised with a valid matching attestation, a changed material file, and an invalid enforcement setting.
+
+Additional tests cover reordered and unrelated prompts, criterion-specific public expectations, invalid mappings, and a working-only rubric response accepted by the Orchestrator validator.
+
+Additional cases check that mixed mapped and unmapped criteria fall back to all public expectations without exposing rationale, and that the workbench does not call a working-only submission blank.
+
+A compatibility test restores a snapshot saved before criterion-to-expectation mappings existed and confirms its mappings default to empty.
+
+A reference-evaluation test confirms the report records the digest of the dataset it evaluated.

@@ -14,13 +14,23 @@ The worker has no database or direct progression access. The Orchestrator calls 
 ## Grade a submission
 
 1. Revalidate the saved snapshot and check its attempt, course, and version against the request. Require exactly one answer or explicit blank for every saved item.
-2. For an empty answer, produce `no_response` without asking the model. For a `deterministic` criterion, compare the normalized answer to its saved `accepted:` rules. If a correct answer requires working but has none, mark it partial.
+2. When both answer and working are empty, produce `no_response` without asking the model. For a `deterministic` criterion, compare the normalized answer to its saved `accepted:` rules. If a correct answer requires working but has none, mark it partial.
 3. For a `rubric` criterion with an answer, send the saved item, criterion, and that answer to the model. The model does not receive learner preferences, prior evidence, or profile information. Require one uniquely referenced judgment per requested criterion, a matching item and objective, a nonblank rationale, and an appropriate outcome. For rubric criteria, allow required reasoning in the answer or working. Missing reasoning still prevents a `met` judgment; the model must evaluate it against the rubric.
 4. Aggregate required judgments for each objective. An unscorable judgment makes the objective inconclusive; all met means demonstrated; some met or partial means partial; otherwise it is not demonstrated. Include the criterion references, number of items, and response formats.
-5. Derive the attempt outcome: any partial or not-demonstrated objective means not passed; otherwise an inconclusive objective means inconclusive; otherwise it passes. Return simple objective-specific review or clarification guidance. The Orchestrator validates and persists the result and decides whether the course is complete.
+5. Derive the attempt outcome: any partial or not-demonstrated objective means not passed; otherwise an inconclusive objective means inconclusive; otherwise it passes. For each item with an unresolved required judgment, identify its objective and question and use fixed guidance specific to blank, unreadable, partially met, or not met responses. Include only the item’s public success expectations; do not insert private keys, rules, or model rationales. The Orchestrator validates and persists the result and decides whether the course is complete.
 
 Exact fingerprint comparison does not establish semantic novelty. A matching source does not prove the model-generated key or its grading judgment is correct. These need independent educational review and evaluation; the code does not claim that they have occurred.
 
 Before accepting a new question, the worker compares it with previously shown prompt text after normalization. A similarity score of at least 0.90 is rejected. A history exceeding 20,000 characters, or scenario/value/answer fingerprints the worker cannot check, produces a novelty issue rather than a claim of freshness. This is a local lexical screen, not a guarantee against semantic repetition. If grading output is malformed, the same frozen attempt remains retryable. Feedback uses only public success expectations, with a next-step instruction; private scoring rules, solutions and model rationales are not inserted.
 
 Earlier prompt text is used only for the local comparison; it is excluded from the generation model input.
+
+The same normalized similarity comparison also rejects near-duplicate prompts within a newly generated batch, before the batch is accepted. This remains a lexical heuristic and can reject a legitimately different task or miss semantic paraphrases.
+
+The local freshness screen normalizes Unicode compatibility characters and, for prompts with at least eight tokens, also rejects reordered prompts with at least 0.95 token-multiset overlap. The existing character threshold is 0.90. These are engineering heuristics, not proof of semantic novelty. Feedback selects only expectations mapped to unresolved required criteria when all have mappings; otherwise it falls back to all public expectations for that item. Private rationales and keys are never inserted. A submission is blank only when both answer and working are blank; rubric grading receives a working-only response.
+
+The grading instruction explicitly says that working-only responses are nonblank, that the working must be evaluated, and that the model must not emit no-response for a nonblank submission. Invalid model judgments are still rejected and remain retryable.
+
+Each model judgment must return the saved item ID as `answer_ref`, even when the learner wrote only in working. The instruction now states this explicitly; a mismatched reference is rejected.
+
+Newly prepared snapshots record preparation instruction version `grounded-assessment-preparation-v2` after the prompt change. Existing snapshots keep their original saved versions.

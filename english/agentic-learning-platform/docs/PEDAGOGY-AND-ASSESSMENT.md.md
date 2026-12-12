@@ -11,3 +11,5 @@ Use fresh unaided practice as formative evidence that supports an objective-adva
 An assessment result supports claims about the objective and task from the original version. Keep those references visible and use only evidence from the replacement version when calculating its clearance. A future transfer decision would need to check objective alignment and comparability of the tasks.
 
 The 0.90 normalized character similarity threshold and 4,000-character per-prompt limit and 20,000-character history budget are local engineering decisions that require validation; reviewers still check semantic freshness. Feedback uses public success expectations and cannot expose the private key through this path.
+
+The reordered-token threshold of 0.95 for at least eight tokens is a local engineering rule, not a validated semantic-freshness measure. Public criterion mappings aim to focus feedback on unresolved criteria without disclosing the key or diagnosing an unsupported misconception; course review and educational evaluation remain necessary.
