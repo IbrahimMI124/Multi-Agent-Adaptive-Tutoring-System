@@ -238,3 +238,141 @@ def test_invalid_generated_preparation_can_be_retried_without_replacing_attempt(
     assert attempt.status == 'preparing' and attempt.issue.retryable and attempt.issue.code == 'invalid_output'
     resumed = workflow.retry('a', 'retry', attempt.id)
     assert resumed.id == attempt.id and resumed.status == 'preparing' and resumed.issue.retryable
+
+
+def test_rejects_close_rewording_of_previously_seen_prompt():
+    from app.agents.assessment.worker import too_similar
+    request, prepared = requests()
+    prompt = prepared.presentation.items[0].prompt
+    near = prompt.replace('queue', 'QUEUE').replace('?', ' ?')
+    assert too_similar(prompt, near)
+    exclusions = request.payload.exclusions.model_copy(update={'prior_prompts': (near,)})
+    changed = request.model_copy(update={'payload': request.payload.model_copy(update={'exclusions': exclusions})})
+    result = GroundedAssessment(Model(prepared), Library()).prepare_assessment(changed)
+    assert result.issue.code == 'invalid_output' and result.issue.retryable
+    model = Model(prepared)
+    GroundedAssessment(model, Library()).prepare_assessment(changed)
+    assert 'prior_prompts' not in model.inputs[0]['exclusions']
+
+
+def test_feedback_uses_only_public_expectations_not_private_rationale():
+    request, prepared = requests()
+    first = prepared.snapshot.items[0]
+    public = first.presentation.model_copy(update={'success_expectations': ('Explain the caller obligation.',)})
+    first = first.model_copy(update={'presentation': public})
+    snap = prepared.snapshot.model_copy(update={'items': (first, prepared.snapshot.items[1])})
+    answers = (Answer(item_id=public.id, text=''), Answer(item_id=snap.items[1].presentation.id, text='answer', working='reason'))
+    grade = GroundedAssessment(Model(prepared), Library()).grade_submission(GradeRequest(request_id='grade', action='grade_submission', references=request.references, payload=GradeInput(snapshot=snap, answers=answers))).output
+    assert 'Explain the caller obligation.' in grade.feedback
+    assert first.reference_solution not in grade.feedback
+    assert all(rule not in grade.feedback for rule in first.criteria[0].scoring_rules)
+
+
+def test_malformed_grading_is_retryable():
+    request, prepared = requests()
+    class BadModel:
+        def generate(self, *args): return '{}'
+    snap = prepared.snapshot
+    answers = tuple(Answer(item_id=item.presentation.id, text='answer', working='reason') for item in snap.items)
+    grade = GroundedAssessment(BadModel(), Library()).grade_submission(GradeRequest(request_id='grade', action='grade_submission', references=request.references, payload=GradeInput(snapshot=snap, answers=answers)))
+    assert grade.issue.code == 'invalid_output' and grade.issue.retryable
+
+
+def test_material_file_rejects_missing_excerpt_and_duplicate_sources(tmp_path):
+    import pytest
+    from app.assessment_runtime import ApprovedMaterials
+    from app.services.knowledge_service import Material
+    source = CONTRACTS.objectives[0].sources[0]
+    path = tmp_path / 'materials.json'
+    path.write_text(json.dumps({'objective': [Material(source=source).model_dump(mode='json')]}))
+    with pytest.raises(ValueError, match='provenance'):
+        ApprovedMaterials(path)
+    entry = Material(source=source, permitted_excerpt='Reviewed excerpt.').model_dump(mode='json')
+    path.write_text(json.dumps({'objective': [entry, entry]}))
+    with pytest.raises(ValueError, match='Duplicate'):
+        ApprovedMaterials(path)
+    invalid = dict(entry, source=dict(entry['source'], url='https://'))
+    path.write_text(json.dumps({'objective': [invalid]}))
+    with pytest.raises(ValueError, match='provenance'):
+        ApprovedMaterials(path)
+    path.write_text(json.dumps({'objective': [entry]}))
+    assert ApprovedMaterials(path).materials['objective'][0].source == source
+
+
+def test_reference_cases_cover_grading_decisions():
+    from pathlib import Path
+    data = json.loads((Path(__file__).parents[1] / 'validation' / 'assessment_reference_cases.json').read_text())
+    assert 'independent subject-matter review required' in data['status']
+    assert len({case['id'] for case in data['cases']}) == len(data['cases'])
+    assert {case['expected'] for case in data['cases']} == {'met', 'partially_met', 'not_met', 'no_response', 'unscorable'}
+    assert any(case['id'] == 'injection' for case in data['cases'])
+
+
+def test_invalid_grade_remains_retryable_with_frozen_submission(tmp_path):
+    from app.agents.assessment.workbench import WorkbenchAssessment
+    from app.agents.planner.workbench import WorkbenchPlanner
+    from app.db.database import OrchestratorDatabase
+    from app.db.repositories import CurriculumRepository
+    from app.db.study_repository import StudyRepository
+    from app.db.assessment_repository import AssessmentRepository
+    from app.orchestrator.workflows import BuildSelection, CurriculumWorkflow
+    from app.orchestrator.study import CourseStudy
+    from app.orchestrator.assessment import AssessmentWorkflow
+    from app.orchestrator.assessment_state import StartSelection
+    class BadModel:
+        def __init__(self): self.calls = []
+        def generate(self, instruction, payload, schema):
+            self.calls.append(payload)
+            return '{}'
+    class Engine(WorkbenchAssessment):
+        def prepare_assessment(self, request):
+            result = super().prepare_assessment(request)
+            snapshot = result.output.snapshot
+            items = tuple(item.model_copy(update={'criteria': tuple(c.model_copy(update={'method': 'rubric'}) for c in item.criteria)}) for item in snapshot.items)
+            return result.model_copy(update={'output': result.output.model_copy(update={'snapshot': snapshot.model_copy(update={'items': items})})})
+        def grade_submission(self, request):
+            return GroundedAssessment(model, None).grade_submission(request)
+    model = BadModel()
+    ops = CurriculumRepository(OrchestratorDatabase(tmp_path / 'retry-grading.db'))
+    planner = WorkbenchPlanner(); curriculum = CurriculumWorkflow(ops, planner)
+    preview = curriculum.preview_goal('a', 'preview', 'Software architecture')
+    curriculum.build_curriculum('a', 'publish', BuildSelection(preview_id=preview.preview_id))
+    state = CourseStudy(StudyRepository(ops), planner).open_course('a', 'open', 1, CONTRACTS.id)
+    workflow = AssessmentWorkflow(AssessmentRepository(ops), Engine())
+    workflow.finish_study('a', 'finish', state.context.session_id, state.assignment_revision)
+    attempt = workflow.start('a', 'start', state.context.session_id, StartSelection())
+    answers = tuple(Answer(item_id=item.id, text='response', working='reason') for item in attempt.prepared.presentation.items)
+    pending = workflow.submit('a', 'submit', attempt.id, answers)
+    assert pending.status == 'grading' and pending.issue.retryable
+    retried = workflow.retry('a', 'retry', attempt.id)
+    assert retried.status == 'grading' and retried.id == attempt.id
+    assert {answer.item_id: answer for answer in retried.answers} == {answer.item_id: answer for answer in answers}
+    assert model.calls[0] == model.calls[1]
+
+
+def test_unavailable_library_is_retryable_and_does_not_call_model():
+    request, prepared = requests()
+    model = Model(prepared)
+    class Unavailable:
+        def lookup(self, query): return MaterialResult(status='unavailable')
+    result = GroundedAssessment(model, Unavailable()).prepare_assessment(request)
+    assert result.issue.code == 'grounding_unavailable' and result.issue.retryable
+    assert not model.inputs
+
+
+def test_freshness_history_budget_fails_closed():
+    request, prepared = requests()
+    exclusions = request.payload.exclusions.model_copy(update={'prior_prompts': ('x' * 20001,)})
+    request = request.model_copy(update={'payload': request.payload.model_copy(update={'exclusions': exclusions})})
+    model = Model(prepared)
+    result = GroundedAssessment(model, Library()).prepare_assessment(request)
+    assert result.issue.code == 'novelty_unmet' and not model.inputs
+
+
+def test_oversized_prior_prompt_fails_before_model_call():
+    request, prepared = requests()
+    exclusions = request.payload.exclusions.model_copy(update={'prior_prompts': ('x' * 4001,)})
+    request = request.model_copy(update={'payload': request.payload.model_copy(update={'exclusions': exclusions})})
+    model = Model(prepared)
+    result = GroundedAssessment(model, Library()).prepare_assessment(request)
+    assert result.issue.code == 'novelty_unmet' and not model.inputs

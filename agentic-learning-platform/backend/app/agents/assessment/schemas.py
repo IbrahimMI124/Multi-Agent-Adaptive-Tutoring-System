@@ -37,6 +37,7 @@ class Scope(Contract):
 class Exclusions(Contract):
     item_or_exercise_ids: tuple[str, ...] = ()
     prompt_fingerprints: tuple[str, ...] = ()
+    prior_prompts: tuple[str, ...] = ()
     scenario_fingerprints: tuple[str, ...] = ()
     value_fingerprints: tuple[str, ...] = ()
     answer_fingerprints: tuple[str, ...] = ()

@@ -474,3 +474,42 @@ def test_grading_after_replan_changes_only_the_original_version(tmp_path, recove
         assert learner.get("/curricula/1").json()["courses"][1]["available"]
         assert learner.get("/curricula/active").json() == replacement
         assert not learner.get("/curricula/2").json()["courses"][0]["complete"]
+
+
+def test_preparation_includes_shown_prompts_but_not_learner_answers(tmp_path):
+    class RecordingAssessment(WorkbenchAssessment):
+        def __init__(self):
+            self.requests = []
+        def prepare_assessment(self, request):
+            self.requests.append(request)
+            return super().prepare_assessment(request)
+    engine = RecordingAssessment()
+    with TestClient(app_for(tmp_path / 'freshness-history.db', engine)) as learner:
+        sign_in(learner, 'a')
+        state = route(learner)
+        session = f"/sessions/{state['session_id']}"
+        first = post(learner, session+'/assessments', 'first', purpose='targeted_check', objective_ids=['spec_parts'])
+        answer_text = 'Private learner answer text.'
+        post(learner, submit_url(first), 'answer-first', answers=[answer(items(first)[0], answer_text)])
+        second = post(learner, session+'/assessments', 'second', purpose='targeted_check', objective_ids=['spec_parts'])
+        exclusions = engine.requests[-1].payload.exclusions
+        assert items(first)[0]['prompt'] in exclusions.prior_prompts
+        assert answer_text not in exclusions.model_dump_json()
+        assert items(second)[0]['prompt'] != items(first)[0]['prompt']
+
+
+def test_freshness_history_is_scoped_to_assessed_objectives(tmp_path):
+    class RecordingAssessment(WorkbenchAssessment):
+        def __init__(self): self.requests = []
+        def prepare_assessment(self, request):
+            self.requests.append(request)
+            return super().prepare_assessment(request)
+    engine = RecordingAssessment()
+    with TestClient(app_for(tmp_path / 'freshness-scope.db', engine)) as learner:
+        sign_in(learner, 'a')
+        state = route(learner)
+        session = f"/sessions/{state['session_id']}"
+        first = post(learner, session+'/assessments', 'first', purpose='targeted_check', objective_ids=['spec_parts'])
+        post(learner, submit_url(first), 'answer-first', answers=[answer(items(first)[0], '')])
+        post(learner, session+'/assessments', 'second', purpose='targeted_check', objective_ids=['abstraction'])
+        assert items(first)[0]['prompt'] not in engine.requests[-1].payload.exclusions.prior_prompts

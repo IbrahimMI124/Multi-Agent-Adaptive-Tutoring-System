@@ -1,0 +1,14 @@
+{
+  "elapsed": 26.67,
+  "prior": "For a queue pop, explain which obligation is the precondition and what the operation guarantees.",
+  "issue": null,
+  "prompts": [
+    "A reporting library offers weeklyTotal(readings). Its contract requires readings to contain exactly seven numbers and promises to return their sum. A client passes seven numbers and receives a value different from their sum. Another client passes six numbers and receives their sum. Explain which part of the contract is the precondition and which is the postcondition. For each call, explain what the client was responsible for and whether the implementation failed to provide a guarantee the client could rely on."
+  ],
+  "lexical_comparison": [
+    false
+  ],
+  "model": "gpt-6.2-sol",
+  "source_note": "Test-only source-checked paraphrase; not an admitted or verified permitted excerpt.",
+  "limitation": "One example; lexical comparison does not prove semantic novelty."
+}

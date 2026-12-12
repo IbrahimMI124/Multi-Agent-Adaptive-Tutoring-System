@@ -8,6 +8,7 @@ import json
 import math
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .agents.assessment.model import ChatCompletionsModel
 from .agents.assessment.worker import GroundedAssessment
@@ -25,8 +26,20 @@ class ApprovedMaterials:
         if not isinstance(content, dict):
             raise ValueError('Assessment material must be an object keyed by objective statement')
         self.materials = {key: tuple(Material.model_validate(m) for m in entries) for key, entries in content.items()}
-        if any(not key.strip() or not entries for key, entries in self.materials.items()):
+        if any(not isinstance(key, str) or not key.strip() or not entries for key, entries in self.materials.items()):
             raise ValueError('Each objective must have approved material')
+        for entries in self.materials.values():
+            seen = set()
+            for material in entries:
+                source = material.source
+                url = urlsplit(source.url)
+                if (not source.source_id.strip() or not source.title.strip() or not source.institution.strip()
+                    or url.scheme != 'https' or not url.hostname or url.username or url.password
+                    or not material.permitted_excerpt or not material.permitted_excerpt.strip()):
+                    raise ValueError('Approved material requires complete provenance and a permitted excerpt')
+                if source.source_id in seen:
+                    raise ValueError('Duplicate source ID for an objective')
+                seen.add(source.source_id)
 
     def lookup(self, query):
         matches = tuple(m for m in self.materials.get(query.topic, ()) if m.source.source_id in query.source_ids)

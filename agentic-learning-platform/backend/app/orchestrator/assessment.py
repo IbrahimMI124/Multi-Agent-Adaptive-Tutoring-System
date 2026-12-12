@@ -107,7 +107,7 @@ class AssessmentWorkflow:
                 id=str(uuid4()), session_id=session_id, curriculum_version=version, course_id=course.id,
                 status="preparing", scope=scope,
             )
-            exclusions = self._exclusions(db, learner_id, state)
+            exclusions = self._exclusions(db, learner_id, state, scope)
             self.repository.add(db, learner_id, attempt)
             return PrepareRequest(
                 request_id=request_id, action="prepare_assessment", references=self._refs(attempt),
@@ -293,10 +293,12 @@ class AssessmentWorkflow:
         proposal = CurriculumProposal.model_validate_json(row["proposal_json"])
         return next(c for c in proposal.courses if c.id == state.context.course_id)
 
-    def _exclusions(self, db: sqlite3.Connection, learner_id: str, state: TeachingSession) -> Exclusions:
+    def _exclusions(self, db: sqlite3.Connection, learner_id: str, state: TeachingSession, scope: Scope) -> Exclusions:
         version, course = state.context.curriculum_version, state.context.course_id
-        items = [i for past in self.repository.history(db, learner_id, version, course)
-                 if past.prepared is not None for i in past.prepared.presentation.items]
+        objective_ids = set(scope.objective_ids)
+        items = [item.presentation for past in self.repository.history(db, learner_id, version, course)
+                 if past.prepared is not None for item in past.prepared.snapshot.items
+                 if any(criterion.objective_id in objective_ids for criterion in item.criteria)]
         # Previous accepted turns retain the prompts even after an exercise is answered.
         rows = db.execute(
             "SELECT result_json FROM curriculum_operations WHERE learner_id = ? AND action = 'teach_turn' "
@@ -305,11 +307,13 @@ class AssessmentWorkflow:
         for row in rows:
             turn = TeachResult.model_validate_json(row["result_json"])
             if (turn.references.curriculum_version, turn.references.course_id) == (version, course):
-                if turn.output is not None and turn.output.pending_exercise is not None:
+                if (turn.output is not None and turn.output.pending_exercise is not None
+                        and turn.output.pending_exercise.objective_id in objective_ids):
                     items.append(turn.output.pending_exercise)
         return Exclusions(
             item_or_exercise_ids=tuple(dict.fromkeys(item.id for item in items)),
             prompt_fingerprints=tuple(dict.fromkeys(prompt_fingerprint(item.prompt) for item in items)),
+            prior_prompts=tuple(dict.fromkeys(item.prompt for item in items)),
         )
 
     def _apply_grade(self, db: sqlite3.Connection, learner_id: str, attempt: Attempt) -> Attempt:

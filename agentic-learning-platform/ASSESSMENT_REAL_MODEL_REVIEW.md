@@ -1,6 +1,6 @@
 # Assessment real-model review
 
-Date: 12 December 2026. The tested implementation is the local Assessment development branch including the uncommitted fixes in this worktree. The signed-in `gpt-6.2-sol` model was called through a temporary copy of the project's Codex bridge. Test accounts, SQLite databases, requests, and outputs were disposable; no real learner data was used. The bridge was stopped after testing.
+Date: 12 December 2026. The initial tests exercised the Assessment development branch with the then-uncommitted fixes; those fixes were subsequently committed. The signed-in `gpt-6.2-sol` model was called through a temporary copy of the project's Codex bridge. Test accounts, SQLite databases, requests, and outputs were disposable; no real learner data was used. The bridge was stopped after testing.
 
 ## Material and scope
 
@@ -38,4 +38,14 @@ The automated suite passed 79 tests after these changes, including regression te
 - Exact prompt fingerprints reject exact repeats; they cannot guarantee semantic novelty. The tested verification prompt differed in scenario and wording, but one example does not establish general freshness.
 - The Codex bridge is serial and a queued request can consume its timeout. Timeouts, invalid drafts, model drift, and variable response times remain possible. The longer configured lease does not guarantee success.
 - The authenticated runtime still uses the workbench Planner and Tutor. The real-model test used a temporary material mapping, not the friend's Planner or a fully populated approved teaching library. No human-learner or educational-effectiveness study was performed.
-- No commits or pushes were made for these fixes. Review the matching English explanations in the separate Assessment English branch before deciding what to do next.
+- The fixes from this initial review were subsequently committed and pushed. Later changes are separate; consult the branch status and matching English explanations for their current state.
+
+## Reference-case follow-up
+
+A later development run compared eight provisional annotated cases against the real model twice each, using the reference-case utility under `validation/`. Fifteen of sixteen calls matched the provisional expected judgment. The remaining call returned invalid structured output and a retryable issue; it did not return a conflicting grade. Four later independent calls of the affected case matched. They do not demonstrate a retry of the original saved operation. The frozen-operation retry is covered separately by an automated workflow test.
+
+The cases and report are stored in `validation/assessment_reference_cases.json` and `validation/real_model_reference_results.json`. Their annotations have not been independently reviewed; this small sample does not establish grading accuracy, educational effectiveness, or a statistical reliability rate. A subject-matter reviewer should inspect cases, judgments, and disagreements before relying on them.
+
+A later single real-model freshness preparation with the updated local prompt screen returned a different-scenario question in 26.67 seconds. Its temporary material was a source-checked paraphrase, not a formally admitted or verified permitted excerpt. One example does not validate semantic freshness. See `validation/live_freshness_result.json`.
+
+The expanded automated suite subsequently passed 90 tests, including objective-scoped prompt history, local-only screening, invalid-grading retry, and source-configuration checks. Dependency deprecation warnings remain. These tests establish the checked behaviors, not independent grading accuracy.
