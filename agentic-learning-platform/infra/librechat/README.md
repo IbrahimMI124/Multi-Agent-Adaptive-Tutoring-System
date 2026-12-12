@@ -87,7 +87,7 @@ revocable, expiring cookie. The API also accepts the session token in a bearer h
 such as the LibreChat Action runner. The local binding
 uses per-agent credentials so it needs no shared identity service.
 
-## Try the model-backed Planner
+## Try the model-backed workers
 
 Use the authenticated study agent to preview a software architecture goal and
 publish or replan it. The standard setup uses fixtures. To opt into the
@@ -106,21 +106,36 @@ then run these commands from the project directory:
 python infra/librechat/provision_study.py
 ```
 
-A Chat Completions-compatible service can also supply the URL, model, and
-key. Set `PLANNER_REASONING_EFFORT` for endpoints that accept the setting.
-The model request timeout defaults to 150 seconds and can be adjusted with
-`PLANNER_TIMEOUT_SECONDS`.
-Use the generated catalogue to test planning and roadmap reads. The
-seeded Tutor and Assessment adapters provide their own fixture route for
-end-to-end teaching and grading until the real workers are integrated.
+A Chat Completions-compatible service can supply the URL, model, and key for
+each worker. In the same Compose invocation, set `TUTOR_BASE_URL`,
+`TUTOR_MODEL`, and `TUTOR_API_KEY` to enable grounded teaching. Set
+`ASSESSMENT_BASE_URL`, `ASSESSMENT_MODEL`, and `ASSESSMENT_API_KEY`
+to enable grounded assessment. Workers with no URL use their seed fixtures.
+Each worker's `*_TIMEOUT_SECONDS` defaults to 150 seconds. The Planner
+and Tutor also accept `*_REASONING_EFFORT` on compatible endpoints.
+
+Tutor and Assessment can share `.local/worker-materials/materials.json`.
+The file maps each exact published objective statement to materials whose
+source records match the published references and include permitted excerpts.
+Add material for the selected generated plan before starting its course.
+The service reads the file at startup. Assessment also requires a file-bound
+review record by default. Place it in the same directory and set
+`ASSESSMENT_MATERIALS_REVIEW=/run/worker-materials/review.json`.
+See the [review guide](../../validation/REVIEW_GUIDE.md).
+The container paths can be set separately with `TUTOR_MATERIALS` and
+`ASSESSMENT_MATERIALS` if the workers use separate files.
 
 ## Check the documented workflow
 
 ```bash
-PYTHONPATH=backend uv run --no-project --with fastapi --with uvicorn --with httpx --with pytest pytest -q tests/test_workbench_flow.py
+PYTHONPATH=backend uv run --no-project --with-requirements backend/requirements-dev.txt pytest -q
 ```
 
 The tests cover the first two-course integration slice: blocked prerequisite, familiarity skip without clearance, Tutor turn, completion failure, targeted review, scoped verification, unlock, targeted check without unlock, saved attempt resume, and request replay. Use `docker compose ps` in `.local/librechat` to inspect runtime health.
+
+`tests/test_integrated_workbench.py` also runs all three grounded workers
+through the configured learner API with synthetic material and scripted
+model responses. It checks the persisted workflow across a restart.
 
 New assessments draw from a small set of tasks per objective and skip prompts already presented for that objective. When the set runs out, the workbench reports that a fresh task is needed.
 

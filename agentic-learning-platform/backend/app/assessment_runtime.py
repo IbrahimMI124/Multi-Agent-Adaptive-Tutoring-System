@@ -47,7 +47,7 @@ class ApprovedMaterials:
         return MaterialResult(status='found' if matches else 'insufficient_coverage', materials=matches)
 
 
-def create_app():
+def configured_assessment() -> tuple[GroundedAssessment, float]:
     timeout = float(os.getenv('ASSESSMENT_TIMEOUT_SECONDS', '150'))
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError('ASSESSMENT_TIMEOUT_SECONDS must be finite and positive')
@@ -63,6 +63,11 @@ def create_app():
     elif require_review == '1':
         raise ValueError('A teaching-material review record is required')
     library = ApprovedMaterials(material_bytes)
+    return GroundedAssessment(model, library), timeout
+
+
+def create_app():
+    assessment, timeout = configured_assessment()
     database = OrchestratorDatabase(Path(os.environ['LEARNER_DB']))
     accounts = json.loads(Path(os.environ['LEARNER_ACCOUNTS']).read_text())
-    return create_learner_app(database, accounts, WorkbenchPlanner(), WorkbenchTutor(), GroundedAssessment(model, library), worker_lease_seconds=timeout + 10)
+    return create_learner_app(database, accounts, WorkbenchPlanner(), WorkbenchTutor(), assessment, worker_lease_seconds=timeout + 10)

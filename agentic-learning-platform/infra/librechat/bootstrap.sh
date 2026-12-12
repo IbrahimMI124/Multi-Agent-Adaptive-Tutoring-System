@@ -5,7 +5,7 @@ project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 workbench="$project_root/.local/librechat"
 release="v0.8.9"
 
-mkdir -p "$project_root/.local"
+mkdir -p "$project_root/.local/worker-materials"
 LEARNER_ACCOUNTS_FILE="$project_root/.local/learner-accounts.json" python - <<'PYCODE'
 import json
 import os

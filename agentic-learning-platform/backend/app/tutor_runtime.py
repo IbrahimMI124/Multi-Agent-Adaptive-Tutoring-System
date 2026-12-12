@@ -44,7 +44,7 @@ class ApprovedTutorMaterials:
         return MaterialResult(status="found" if matches else "insufficient_coverage", materials=matches)
 
 
-def create_app():
+def configured_tutor() -> tuple[GroundedTutor, float]:
     timeout = float(os.environ.get("TUTOR_TIMEOUT_SECONDS", "150"))
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("TUTOR_TIMEOUT_SECONDS must be finite and positive")
@@ -53,9 +53,14 @@ def create_app():
         os.environ["TUTOR_BASE_URL"], os.environ["TUTOR_MODEL"], os.environ["TUTOR_API_KEY"],
         timeout=timeout, reasoning_effort=os.environ.get("TUTOR_REASONING_EFFORT"),
     )
+    return GroundedTutor(model, library), timeout
+
+
+def create_app():
+    tutor, timeout = configured_tutor()
     accounts = TypeAdapter(dict[str, str]).validate_json(Path(os.environ["LEARNER_ACCOUNTS"]).read_bytes())
     database = OrchestratorDatabase(Path(os.environ["LEARNER_DB"]))
     return create_learner_app(
-        database, accounts, WorkbenchPlanner(), GroundedTutor(model, library), WorkbenchAssessment(),
+        database, accounts, WorkbenchPlanner(), tutor, WorkbenchAssessment(),
         worker_lease_seconds=timeout + 10,
     )
