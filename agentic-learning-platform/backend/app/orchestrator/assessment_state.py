@@ -111,7 +111,7 @@ def valid_grade(attempt: Attempt, grade: Graded) -> bool:
         if (judgment.item_id, judgment.objective_id, judgment.answer_ref) != (item.id, criterion.objective_id, item.id):
             return False
         answer = answers[item.id]
-        if (judgment.outcome == "no_response") != (not answer.text.strip()):
+        if (judgment.outcome == "no_response") != (not answer.text.strip() and not answer.working.strip()):
             return False
         if criterion.method != "rubric" and criterion.reasoning_required and not answer.working.strip() and judgment.outcome == "met":
             return False

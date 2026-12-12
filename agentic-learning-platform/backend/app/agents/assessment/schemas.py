@@ -88,6 +88,8 @@ class Criterion(Contract):
     required: bool
     reasoning_required: bool
     scoring_rules: tuple[str, ...] = Field(min_length=1)
+    # Optional zero-based indexes into this item’s public success expectations.
+    public_expectation_indexes: tuple[int, ...] = ()
 
 
 class PrivateItem(Contract):
@@ -113,6 +115,11 @@ class GradingSnapshot(Contract):
         criteria = [c for i in self.items for c in i.criteria]
         criterion_ids = [c.id for c in criteria]
         scope = set(self.scope.objective_ids)
+        for item in self.items:
+            for criterion in item.criteria:
+                indexes = criterion.public_expectation_indexes
+                if len(indexes) != len(set(indexes)) or any(index < 0 or index >= len(item.presentation.success_expectations) for index in indexes):
+                    raise ValueError("Invalid public expectation indexes")
         if len(item_ids) != len(set(item_ids)) or len(criterion_ids) != len(set(criterion_ids)):
             raise ValueError("Duplicate item or criterion IDs in grading snapshot")
         if not {c.objective_id for c in criteria} <= scope or {c.objective_id for c in criteria if c.required} != scope:

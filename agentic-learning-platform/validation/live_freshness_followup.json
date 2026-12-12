@@ -1,0 +1,14 @@
+{
+  "elapsed": 60.66,
+  "prior": "For a queue pop, explain which obligation is the precondition and what the operation guarantees.",
+  "issue": null,
+  "prompts": [
+    "A method called holdSeats(count) has two clauses. The requested count must be between one and four inclusive. The method returns a confirmation for the requested number of seats. The contract says nothing about how the confirmation number is generated. One caller requests three seats, another requests five, and a third plans to use the next confirmation number to predict the order of requests. Explain how each clause assigns responsibility. What can each caller rely on, and why?"
+  ],
+  "lexical_comparison": [
+    false
+  ],
+  "method": "Single synthetic real-model preparation; elapsed time includes queueing at the shared serial bridge",
+  "material_status": "Test-only source-checked paraphrase, not formally approved",
+  "limitation": "A different-looking prompt is not proof of semantic novelty, grading correctness, or educational effectiveness."
+}

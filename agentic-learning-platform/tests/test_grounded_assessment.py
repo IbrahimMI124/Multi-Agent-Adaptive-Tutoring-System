@@ -31,6 +31,7 @@ def test_preparation_and_grading_match_orchestrator_contract():
     request, prepared = requests(); model = Model(prepared); worker = GroundedAssessment(model, Library())
     result = worker.prepare_assessment(request)
     assert result.output and valid_preparation(request, result.output)
+    assert result.output.snapshot.instruction_versions == ('grounded-assessment-preparation-v2',)
     snap = result.output.snapshot
     answers = tuple(Answer(item_id=i.presentation.id, text='valid answer', working='reasoning') for i in snap.items)
     grade = worker.grade_submission(GradeRequest(request_id='grade', action='grade_submission', references=request.references, payload=GradeInput(snapshot=snap, answers=answers)))
@@ -376,3 +377,230 @@ def test_oversized_prior_prompt_fails_before_model_call():
     model = Model(prepared)
     result = GroundedAssessment(model, Library()).prepare_assessment(request)
     assert result.issue.code == 'novelty_unmet' and not model.inputs
+
+
+def test_feedback_is_specific_to_outcome_and_omits_private_text():
+    request, prepared = requests()
+    snap = prepared.snapshot
+    class OutcomeModel:
+        def generate(self, instruction, payload, schema):
+            return json.dumps({'judgments': [dict(item_id=x['item']['presentation']['id'],
+                criterion_id=x['criterion']['id'], objective_id=x['criterion']['objective_id'],
+                answer_ref=x['item']['presentation']['id'], outcome=x['answer']['text'],
+                rationale='SECRET PRIVATE RATIONALE') for x in payload['criteria']]})
+    worker = GroundedAssessment(OutcomeModel(), Library())
+    for outcome, phrase in [('partially_met', 'partially met'), ('not_met', 'did not meet'),
+                            ('unscorable', 'could not be assessed')]:
+        answers = tuple(Answer(item_id=item.presentation.id, text=outcome) for item in snap.items)
+        result = worker.grade_submission(GradeRequest(request_id='grade', action='grade_submission',
+            references=request.references, payload=GradeInput(snapshot=snap, answers=answers))).output
+        assert phrase in result.feedback
+        assert 'SECRET PRIVATE RATIONALE' not in result.feedback
+        assert all(item.reference_solution not in result.feedback for item in snap.items)
+    answers = tuple(Answer(item_id=item.presentation.id, text='') for item in snap.items)
+    result = worker.grade_submission(GradeRequest(request_id='grade', action='grade_submission',
+        references=request.references, payload=GradeInput(snapshot=snap, answers=answers))).output
+    assert 'No response was submitted' in result.feedback
+
+
+def test_review_attestation_is_bound_to_file_and_purpose(tmp_path):
+    import hashlib
+    import pytest
+    from app.agents.assessment.review import validate_review
+    document = tmp_path / 'data.json'; document.write_text('{"one": 1}')
+    manifest = tmp_path / 'review.json'
+    record = {'purpose': 'teaching_materials', 'decision': 'approved', 'reviewer': 'Review example',
+              'reviewed_on': '2020-01-01', 'notes': 'Checked source and permission',
+              'sha256': hashlib.sha256(document.read_bytes()).hexdigest()}
+    manifest.write_text(json.dumps(record))
+    assert validate_review(document, manifest, 'teaching_materials') == record
+    with pytest.raises(ValueError, match='purpose'):
+        validate_review(document, manifest, 'reference_cases')
+    document.write_text('{"one": 2}')
+    with pytest.raises(ValueError, match='current file'):
+        validate_review(document, manifest, 'teaching_materials')
+    document.write_text('{"one": 1}')
+    for field, value in [('reviewer', ' '), ('notes', ''), ('reviewed_on', 'not-a-date'), ('decision', 'pending')]:
+        manifest.write_text(json.dumps(dict(record, **{field: value})))
+        with pytest.raises(ValueError):
+            validate_review(document, manifest, 'teaching_materials')
+
+
+def test_runtime_can_require_material_review(monkeypatch, tmp_path):
+    import pytest
+    import app.assessment_runtime as runtime
+    material = tmp_path / 'material.json'; material.write_text('{}')
+    monkeypatch.setenv('ASSESSMENT_BASE_URL', 'http://localhost:1/v1')
+    monkeypatch.setenv('ASSESSMENT_MODEL', 'test')
+    monkeypatch.setenv('ASSESSMENT_API_KEY', 'test')
+    monkeypatch.setenv('ASSESSMENT_MATERIALS', str(material))
+    monkeypatch.setenv('ASSESSMENT_REQUIRE_REVIEWED_MATERIALS', '1')
+    monkeypatch.delenv('ASSESSMENT_MATERIALS_REVIEW', raising=False)
+    with pytest.raises(ValueError, match='review record'):
+        runtime.create_app()
+
+
+def test_near_duplicate_questions_in_one_batch_are_rejected():
+    from app.agents.assessment.schemas import Presentation
+    request, prepared = requests()
+    first, second = prepared.snapshot.items
+    second_public = second.presentation.model_copy(update={'prompt': first.presentation.prompt.upper()})
+    second = second.model_copy(update={'presentation': second_public})
+    snapshot = prepared.snapshot.model_copy(update={'items': (first, second)})
+    presentation = Presentation(instructions=prepared.presentation.instructions,
+                                items=tuple(item.presentation for item in snapshot.items))
+    duplicated = prepared.model_copy(update={'snapshot': snapshot, 'presentation': presentation})
+    result = GroundedAssessment(Model(duplicated), Library()).prepare_assessment(request)
+    assert result.issue.code == 'invalid_output' and result.issue.retryable
+
+
+def test_runtime_enforces_exact_reviewed_material_bytes(monkeypatch, tmp_path):
+    import hashlib
+    import pytest
+    import app.assessment_runtime as runtime
+    material = tmp_path / 'material.json'; material.write_text('{}')
+    review = tmp_path / 'review.json'
+    review.write_text(json.dumps({'purpose': 'teaching_materials', 'decision': 'approved',
+        'reviewer': 'Example reviewer', 'reviewed_on': '2020-01-01', 'notes': 'Checked.',
+        'sha256': hashlib.sha256(material.read_bytes()).hexdigest()}))
+    accounts = tmp_path / 'accounts.json'; accounts.write_text('{}')
+    for key, value in {'LEARNER_DB': str(tmp_path / 'state.db'), 'LEARNER_ACCOUNTS': str(accounts),
+        'ASSESSMENT_BASE_URL': 'http://localhost:1/v1', 'ASSESSMENT_MODEL': 'test',
+        'ASSESSMENT_API_KEY': 'test', 'ASSESSMENT_MATERIALS': str(material),
+        'ASSESSMENT_MATERIALS_REVIEW': str(review), 'ASSESSMENT_REQUIRE_REVIEWED_MATERIALS': '1'}.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(runtime, 'create_learner_app', lambda *args, **kwargs: 'app')
+    assert runtime.create_app() == 'app'
+    material.write_text('{ }')
+    with pytest.raises(ValueError, match='current file'):
+        runtime.create_app()
+    monkeypatch.setenv('ASSESSMENT_REQUIRE_REVIEWED_MATERIALS', 'true')
+    with pytest.raises(ValueError, match='must be 0 or 1'):
+        runtime.create_app()
+
+
+def test_freshness_detects_reordered_text_without_rejecting_unrelated_tasks():
+    from app.agents.assessment.worker import too_similar
+    original = 'Explain the caller obligation and the operation guarantee for a queue.'
+    reordered = 'For a queue, explain the operation guarantee and the caller obligation.'
+    distinct = 'Describe why hiding internal state makes a software interface easier to change.'
+    assert too_similar(original, reordered)
+    assert too_similar('Ｆｉｎｄ the average of the values', 'Find the average of the values')
+    assert not too_similar(original, distinct)
+    # Short generic phrases must not be rejected merely because their words overlap.
+    assert not too_similar('A B C D', 'D C B A')
+
+
+def test_feedback_selects_public_expectations_for_unresolved_criteria():
+    request, prepared = requests()
+    first, second = prepared.snapshot.items
+    public = first.presentation.model_copy(update={'success_expectations': ('Identify the caller duty', 'Explain the operation guarantee')})
+    criterion = first.criteria[0]
+    met = criterion.model_copy(update={'id': 'met-criterion', 'public_expectation_indexes': (0,)})
+    missed = criterion.model_copy(update={'id': 'missed-criterion', 'public_expectation_indexes': (1,)})
+    first = first.model_copy(update={'presentation': public, 'criteria': (met, missed)})
+    snap = prepared.snapshot.model_copy(update={'items': (first, second)})
+    class SelectModel:
+        def generate(self, instruction, payload, schema):
+            return json.dumps({'judgments': [dict(item_id=x['item']['presentation']['id'],
+                criterion_id=x['criterion']['id'], objective_id=x['criterion']['objective_id'],
+                answer_ref=x['item']['presentation']['id'], outcome='not_met' if x['criterion']['id'] == 'missed-criterion' else 'met',
+                rationale='PRIVATE RATIONALE') for x in payload['criteria']]})
+    answers = tuple(Answer(item_id=item.presentation.id, text='response', working='explanation') for item in snap.items)
+    result = GroundedAssessment(SelectModel(), Library()).grade_submission(GradeRequest(request_id='grade', action='grade_submission',
+        references=request.references, payload=GradeInput(snapshot=snap, answers=answers)))
+    assert result.output and 'Explain the operation guarantee' in result.output.feedback
+    assert 'Identify the caller duty' not in result.output.feedback
+    assert 'PRIVATE RATIONALE' not in result.output.feedback
+
+
+def test_invalid_or_duplicate_expectation_mapping_is_rejected():
+    import pytest
+    from pydantic import ValidationError
+    from app.agents.assessment.schemas import GradingSnapshot
+    _, prepared = requests()
+    first = prepared.snapshot.items[0]
+    for indexes in [(-1,), (99,), (0, 0)]:
+        criterion = first.criteria[0].model_copy(update={'public_expectation_indexes': indexes})
+        item = first.model_copy(update={'criteria': (criterion,)})
+        data = prepared.snapshot.model_copy(update={'items': (item, prepared.snapshot.items[1])}).model_dump()
+        with pytest.raises(ValidationError, match='Invalid public expectation'):
+            GradingSnapshot.model_validate(data)
+
+
+def test_working_only_rubric_response_is_graded_and_accepted():
+    request, prepared = requests()
+    snapshot = prepared.snapshot
+    answers = tuple(Answer(item_id=item.presentation.id, text='', working='A substantive explanation.') for item in snapshot.items)
+    class WorkingModel:
+        def generate(self, instruction, payload, schema):
+            assert all(not entry['answer']['text'] and entry['answer']['working'] for entry in payload['criteria'])
+            assert 'working is present' in instruction and 'Never emit no_response' in instruction
+            assert 'answer_ref must equal the item_id exactly' in instruction
+            return json.dumps({'judgments': [dict(item_id=x['item']['presentation']['id'], criterion_id=x['criterion']['id'],
+                objective_id=x['criterion']['objective_id'], answer_ref=x['item']['presentation']['id'],
+                outcome='met', rationale='The working explains the requirement.') for x in payload['criteria']]})
+    grade = GroundedAssessment(WorkingModel(), Library()).grade_submission(GradeRequest(request_id='grade', action='grade_submission',
+        references=request.references, payload=GradeInput(snapshot=snapshot, answers=answers))).output
+    attempt = Attempt(id='attempt', session_id='s', curriculum_version=1, course_id=CONTRACTS.id,
+        scope=snapshot.scope, status='grading', prepared=prepared, answers=answers)
+    assert grade and grade.outcome == 'passed' and valid_grade(attempt, grade)
+    assert all(j.outcome == 'met' for j in grade.judgments)
+
+
+def test_mixed_missing_expectation_mapping_falls_back_without_leaking_rationale():
+    request, prepared = requests()
+    first, second = prepared.snapshot.items
+    public = first.presentation.model_copy(update={'success_expectations': ('Visible one', 'Visible two')})
+    criterion = first.criteria[0]
+    mapped = criterion.model_copy(update={'id': 'mapped', 'public_expectation_indexes': (0,)})
+    unmapped = criterion.model_copy(update={'id': 'unmapped', 'public_expectation_indexes': ()})
+    first = first.model_copy(update={'presentation': public, 'criteria': (mapped, unmapped)})
+    snapshot = prepared.snapshot.model_copy(update={'items': (first, second)})
+    class FailedModel:
+        def generate(self, instruction, payload, schema):
+            return json.dumps({'judgments': [dict(item_id=x['item']['presentation']['id'], criterion_id=x['criterion']['id'],
+                objective_id=x['criterion']['objective_id'], answer_ref=x['item']['presentation']['id'], outcome='not_met',
+                rationale='private hidden rationale') for x in payload['criteria']]})
+    answers = tuple(Answer(item_id=item.presentation.id, text='response') for item in snapshot.items)
+    output = GroundedAssessment(FailedModel(), Library()).grade_submission(GradeRequest(request_id='grade',
+        action='grade_submission', references=request.references, payload=GradeInput(snapshot=snapshot, answers=answers))).output
+    assert 'Visible one' in output.feedback and 'Visible two' in output.feedback
+    assert 'private hidden rationale' not in output.feedback
+
+
+def test_workbench_working_only_is_not_classified_as_no_response():
+    from app.agents.assessment.workbench import WorkbenchAssessment
+    request, prepared = requests()
+    answers = tuple(Answer(item_id=item.presentation.id, text='', working='Some substantive work') for item in prepared.snapshot.items)
+    result = WorkbenchAssessment().grade_submission(GradeRequest(request_id='grade', action='grade_submission',
+        references=request.references, payload=GradeInput(snapshot=prepared.snapshot, answers=answers)))
+    assert result.output and all(j.outcome != 'no_response' for j in result.output.judgments)
+
+
+def test_old_snapshot_without_public_expectation_mapping_still_loads():
+    from app.agents.assessment.schemas import GradingSnapshot
+    _, prepared = requests()
+    data = prepared.snapshot.model_dump(mode='json')
+    for item in data['items']:
+        for criterion in item['criteria']:
+            criterion.pop('public_expectation_indexes')
+    restored = GradingSnapshot.model_validate(data)
+    assert all(not criterion.public_expectation_indexes for item in restored.items for criterion in item.criteria)
+
+
+def test_reference_evaluation_records_exact_dataset_digest(monkeypatch, tmp_path):
+    import hashlib
+    import sys
+    from pathlib import Path
+    from validation import evaluate_assessment
+    output = tmp_path / 'report.json'
+    monkeypatch.setenv('ASSESSMENT_BASE_URL', 'http://localhost:1/v1')
+    monkeypatch.setenv('ASSESSMENT_MODEL', 'synthetic')
+    monkeypatch.setenv('ASSESSMENT_API_KEY', 'test')
+    monkeypatch.setattr(sys, 'argv', ['evaluate_assessment.py', '--case', 'blank', '--output', str(output)])
+    evaluate_assessment.main()
+    report = json.loads(output.read_text())
+    reference = Path(evaluate_assessment.__file__).with_name('assessment_reference_cases.json')
+    assert report['reference_sha256'] == hashlib.sha256(reference.read_bytes()).hexdigest()
+    assert report['matched'] == report['total'] == 1

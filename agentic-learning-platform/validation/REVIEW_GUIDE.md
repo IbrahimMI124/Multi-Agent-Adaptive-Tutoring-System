@@ -1,0 +1,9 @@
+# Assessment review and approval
+
+The reference examples are provisional. An independent subject-matter reviewer should inspect the source, prompt, key, each rubric decision and each case, including alternative answers, missing reasoning and adversarial text. Resolve disagreements by editing the reference data and rerunning evaluation. A separate course reviewer should check each material's source, attribution, exact excerpt, relevance, currency and permission to use it. Review generated questions and their private keys before high-stakes use; source matching alone does not establish correctness.
+
+After completing a review, the reviewer or operator may write an external JSON record (do not commit private information) with `purpose` (`reference_cases` or `teaching_materials`), `decision` (`approved`), `reviewer` (name or accountable identifier), `reviewed_on` (ISO date), `notes` (what was checked), and `sha256` (lowercase SHA-256 of the exact reviewed file). Calculate the digest with `sha256sum FILE`. Do not create an approval before the review happens. A record is an operator attestation, not identity verification or proof of rights or correctness. Review and approve again after any byte changes.
+
+For the runtime, set `ASSESSMENT_REQUIRE_REVIEWED_MATERIALS=1` and `ASSESSMENT_MATERIALS_REVIEW` to the record; a missing, malformed, mismatched or unapproved record prevents startup. Supplying a review record validates it even when the requirement flag is absent. Without the flag, existing configurations remain compatible but material is not verified as reviewed. For reference runs, `evaluate_assessment.py --review RECORD ...` requires a matching record; omitting it preserves the provisional label.
+
+These controls bind an attestation to a file, not each generated item or model verdict. They do not establish assessment accuracy, semantic novelty, or educational effectiveness.

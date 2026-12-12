@@ -1,0 +1,11 @@
+{
+  "initial_failure": "invalid_output",
+  "failure_injected": true,
+  "same_attempt": true,
+  "same_model_input": true,
+  "same_answers": true,
+  "final_status": "graded",
+  "retry_issue": null,
+  "live_model": "gpt-6.2-sol",
+  "synthetic_data": true
+}

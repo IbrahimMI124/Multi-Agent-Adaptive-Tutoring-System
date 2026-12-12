@@ -43,7 +43,7 @@ Preparation receives the attempt ID and purpose, plan and course, in-scope objec
 
 Preparation returns ordered learner-facing prompts and a private snapshot containing all saved prompts, objective scope, criteria, keys, policy version, required offline grounding, and attempt references. Grading returns purpose, scope, outcome, criterion judgments, linked evidence by objective, and feedback. Record coverage limits and the provenance of each key. A failure returns a structured issue tied to the request and affected records. [Assessment payloads](agentic-learning-platform/docs/AGENT-CONTRACTS.md#assessment-actions)
 
-Each judgment refers to the exact item in the frozen submission, including an explicit blank. Report single-item evidence as limited to that item and objective.
+Each judgment refers to the exact item in the frozen submission. Treat an item as an explicit blank only when both answer and working are blank. Report single-item evidence as limited to that item and objective.
 
 ## 7. Internal Workflow
 
@@ -62,6 +62,7 @@ Suppose the learner can compute a tensor product but gives the output dimensions
 
 - Match cognitive demand to the objective. Supported formats are selected response, short text, numeric answer with stated units, worked solution, written explanation, and applied scenario. Closed criteria specify accepted values or text, normalization rules, and numeric tolerance where relevant. Open criteria specify observable rubric levels.
 - Evaluate required reasoning wherever supplied. For rubric criteria, evaluate the answer and working together; an empty separate working field does not itself prove that reasoning is missing. Deterministic checks that cannot evaluate reasoning in the answer require separate working and cap an otherwise correct result when it is absent.
+- An optional criterion-to-public-expectation mapping identifies which already-visible expectations to revisit when a criterion is unresolved. Validate indexes against the item; old snapshots without mappings fall back to that item’s public expectations. Never use private rationales or keys as feedback. This targeted feedback does not establish the cause of an error.
 - Freeze criteria before presentation. Learner context can inform preparation and presentation. Scoring uses the saved task, criteria, keys, permitted excerpts, and the response. Feedback uses the completed judgments and any permitted presentation preferences.
 - Assess only the declared scope. Keep deterministic scoring, rubric judgments, and displayed feedback traceable to item IDs, criterion IDs, and objective IDs.
 - Use the [assessment policy](agentic-learning-platform/docs/REQUIREMENTS.md#assessment-policy-v1) for blanks, required reasoning, mixed outcomes, freshness, and evidence eligibility. A pass in verification applies to its scope; the Curator evaluates course completion across the series.
@@ -90,4 +91,4 @@ Preparation may generate different items on an independent retry. The Curator se
 2. Grading can run from the snapshot and submission without retrieval. Deterministic checks reproduce their judgments, and the Curator replays an accepted grade for a repeated submission.
 3. Feedback presentation choices do not change fixed judgments. The public presentation and Tutor remediation use the allowed fields.
 4. Fixed grading fixtures exercise mixed outcomes, missing required reasoning, final blanks, empty required criterion coverage, and scoped verification.
-5. A verification item is fresh and aligned to the same objective. The Curator applies its evidence only to the eligible completion series.
+5. A verification item is screened against prior prompts and aligned to the same objective. Exact, close, and substantially reordered copies are rejected; semantic novelty remains a course-review decision. The Curator applies its evidence only to the eligible completion series.

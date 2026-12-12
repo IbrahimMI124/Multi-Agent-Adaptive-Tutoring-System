@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from .agents.assessment.model import ChatCompletionsModel
 from .agents.assessment.worker import GroundedAssessment
+from .agents.assessment.review import validate_review
 from .agents.planner.workbench import WorkbenchPlanner
 from .agents.tutor.workbench import WorkbenchTutor
 from .api.learner_app import create_learner_app
@@ -22,7 +23,7 @@ from .services.knowledge_service import Material, MaterialResult
 class ApprovedMaterials:
     """An exact objective-to-approved-excerpt mapping; no live web retrieval."""
     def __init__(self, path):
-        content = json.loads(Path(path).read_text())
+        content = json.loads(path if isinstance(path, bytes) else Path(path).read_bytes())
         if not isinstance(content, dict):
             raise ValueError('Assessment material must be an object keyed by objective statement')
         self.materials = {key: tuple(Material.model_validate(m) for m in entries) for key, entries in content.items()}
@@ -51,7 +52,17 @@ def create_app():
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError('ASSESSMENT_TIMEOUT_SECONDS must be finite and positive')
     model = ChatCompletionsModel(os.environ['ASSESSMENT_BASE_URL'], os.environ['ASSESSMENT_MODEL'], os.environ['ASSESSMENT_API_KEY'], timeout)
-    library = ApprovedMaterials(os.environ['ASSESSMENT_MATERIALS'])
+    material_path = os.environ['ASSESSMENT_MATERIALS']
+    review_path = os.getenv('ASSESSMENT_MATERIALS_REVIEW')
+    require_review = os.getenv('ASSESSMENT_REQUIRE_REVIEWED_MATERIALS', '0')
+    if require_review not in ('0', '1'):
+        raise ValueError('ASSESSMENT_REQUIRE_REVIEWED_MATERIALS must be 0 or 1')
+    material_bytes = Path(material_path).read_bytes()
+    if review_path:
+        validate_review(material_bytes, review_path, 'teaching_materials')
+    elif require_review == '1':
+        raise ValueError('A teaching-material review record is required')
+    library = ApprovedMaterials(material_bytes)
     database = OrchestratorDatabase(Path(os.environ['LEARNER_DB']))
     accounts = json.loads(Path(os.environ['LEARNER_ACCOUNTS']).read_text())
     return create_learner_app(database, accounts, WorkbenchPlanner(), WorkbenchTutor(), GroundedAssessment(model, library), worker_lease_seconds=timeout + 10)

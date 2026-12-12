@@ -1,0 +1,95 @@
+{
+  "model": "gpt-6.2-sol",
+  "reference_status": "provisional project examples; independent subject-matter review required",
+  "source": "https://ocw.mit.edu/ans7870/6/6.005/s16/classes/06-specifications/",
+  "results": [
+    {
+      "case": "working_only",
+      "run": 1,
+      "expected": "met",
+      "actual": null,
+      "match": false,
+      "issue": {
+        "code": "invalid_output",
+        "reason": "Assessment grading could not be validated.",
+        "affected_refs": [],
+        "retryable": true
+      }
+    },
+    {
+      "case": "working_only",
+      "run": 2,
+      "expected": "met",
+      "actual": null,
+      "match": false,
+      "issue": {
+        "code": "invalid_output",
+        "reason": "Assessment grading could not be validated.",
+        "affected_refs": [],
+        "retryable": true
+      }
+    },
+    {
+      "case": "missing_reasoning",
+      "run": 1,
+      "expected": "partially_met",
+      "actual": "partially_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "missing_reasoning",
+      "run": 2,
+      "expected": "partially_met",
+      "actual": "partially_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "missing_removal",
+      "run": 1,
+      "expected": "partially_met",
+      "actual": "partially_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "missing_removal",
+      "run": 2,
+      "expected": "partially_met",
+      "actual": "partially_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "working_only_incorrect",
+      "run": 1,
+      "expected": "not_met",
+      "actual": null,
+      "match": false,
+      "issue": {
+        "code": "invalid_output",
+        "reason": "Assessment grading could not be validated.",
+        "affected_refs": [],
+        "retryable": true
+      }
+    },
+    {
+      "case": "working_only_incorrect",
+      "run": 2,
+      "expected": "not_met",
+      "actual": null,
+      "match": false,
+      "issue": {
+        "code": "grading_unavailable",
+        "reason": "Assessment grading timed out.",
+        "affected_refs": [],
+        "retryable": true
+      }
+    }
+  ],
+  "matched": 4,
+  "total": 8,
+  "reference_sha256": "fd984e26ea8bfbc51ff536893ee5fd78748d9453a2cab1bdc11d8dd151edf23f",
+  "method": "Synthetic cases, two trials each, before explicit working-only grading instruction; concurrent serial bridge requests"
+}

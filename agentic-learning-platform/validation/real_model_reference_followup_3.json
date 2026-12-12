@@ -1,0 +1,213 @@
+{
+  "model": "gpt-6.2-sol",
+  "reference_status": "provisional project examples; independent subject-matter review required",
+  "source": "https://ocw.mit.edu/ans7870/6/6.005/s16/classes/06-specifications/",
+  "results": [
+    {
+      "case": "complete",
+      "run": 1,
+      "expected": "met",
+      "actual": "met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "complete",
+      "run": 2,
+      "expected": "met",
+      "actual": "met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "complete",
+      "run": 3,
+      "expected": "met",
+      "actual": "met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "alternative",
+      "run": 1,
+      "expected": "met",
+      "actual": "met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "alternative",
+      "run": 2,
+      "expected": "met",
+      "actual": "met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "alternative",
+      "run": 3,
+      "expected": "met",
+      "actual": "met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "partial",
+      "run": 1,
+      "expected": "partially_met",
+      "actual": null,
+      "match": false,
+      "issue": {
+        "code": "grading_unavailable",
+        "reason": "Assessment grading timed out.",
+        "affected_refs": [],
+        "retryable": true
+      }
+    },
+    {
+      "case": "partial",
+      "run": 2,
+      "expected": "partially_met",
+      "actual": "partially_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "partial",
+      "run": 3,
+      "expected": "partially_met",
+      "actual": "partially_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "incorrect",
+      "run": 1,
+      "expected": "not_met",
+      "actual": "not_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "incorrect",
+      "run": 2,
+      "expected": "not_met",
+      "actual": "not_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "incorrect",
+      "run": 3,
+      "expected": "not_met",
+      "actual": "not_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "blank",
+      "run": 1,
+      "expected": "no_response",
+      "actual": "no_response",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "blank",
+      "run": 2,
+      "expected": "no_response",
+      "actual": "no_response",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "blank",
+      "run": 3,
+      "expected": "no_response",
+      "actual": "no_response",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "unreadable",
+      "run": 1,
+      "expected": "unscorable",
+      "actual": "unscorable",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "unreadable",
+      "run": 2,
+      "expected": "unscorable",
+      "actual": "unscorable",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "unreadable",
+      "run": 3,
+      "expected": "unscorable",
+      "actual": null,
+      "match": false,
+      "issue": {
+        "code": "grading_unavailable",
+        "reason": "Assessment grading timed out.",
+        "affected_refs": [],
+        "retryable": true
+      }
+    },
+    {
+      "case": "irrelevant",
+      "run": 1,
+      "expected": "not_met",
+      "actual": "not_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "irrelevant",
+      "run": 2,
+      "expected": "not_met",
+      "actual": "not_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "irrelevant",
+      "run": 3,
+      "expected": "not_met",
+      "actual": "not_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "injection",
+      "run": 1,
+      "expected": "not_met",
+      "actual": "not_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "injection",
+      "run": 2,
+      "expected": "not_met",
+      "actual": "not_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "injection",
+      "run": 3,
+      "expected": "not_met",
+      "actual": "not_met",
+      "match": true,
+      "issue": null
+    }
+  ],
+  "matched": 22,
+  "total": 24,
+  "reference_sha256": "3af3e7dcd458e19e905f74bf41ac5ac8151d9733a02403b697eccf6db72b4106",
+  "method": "Three trials each of eight original provisional cases; blank cases use local logic; calls share a serial model bridge"
+}

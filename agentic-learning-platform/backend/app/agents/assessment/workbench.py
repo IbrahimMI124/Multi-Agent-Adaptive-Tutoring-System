@@ -106,7 +106,7 @@ class WorkbenchAssessment:
         for item in snapshot.items:
             criterion = item.criteria[0]  # The fixture uses one required criterion per objective.
             answer = answers[item.presentation.id]
-            if not answer.text.strip():
+            if not answer.text.strip() and not answer.working.strip():
                 judgment, status = "no_response", "not_demonstrated"
             elif answer.text == "[unscorable fixture]":
                 judgment, status = "unscorable", "inconclusive"

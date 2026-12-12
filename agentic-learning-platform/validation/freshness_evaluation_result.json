@@ -1,0 +1,55 @@
+{
+  "status": "provisional synthetic examples; independent course review required",
+  "results": [
+    {
+      "id": "identical",
+      "expected_reject": true,
+      "actual_reject": true,
+      "match": true
+    },
+    {
+      "id": "reordered",
+      "expected_reject": true,
+      "actual_reject": true,
+      "match": true
+    },
+    {
+      "id": "number_swap",
+      "expected_reject": true,
+      "actual_reject": true,
+      "match": true
+    },
+    {
+      "id": "punctuation",
+      "expected_reject": true,
+      "actual_reject": true,
+      "match": true
+    },
+    {
+      "id": "paraphrase",
+      "expected_reject": true,
+      "actual_reject": false,
+      "match": false
+    },
+    {
+      "id": "different_scenario",
+      "expected_reject": false,
+      "actual_reject": false,
+      "match": true
+    },
+    {
+      "id": "different_concept",
+      "expected_reject": false,
+      "actual_reject": false,
+      "match": true
+    },
+    {
+      "id": "short_reordered",
+      "expected_reject": false,
+      "actual_reject": false,
+      "match": true
+    }
+  ],
+  "matched": 7,
+  "total": 8
+}

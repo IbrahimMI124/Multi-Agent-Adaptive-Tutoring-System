@@ -1,0 +1,42 @@
+{
+  "reference_sha256": "fd984e26ea8bfbc51ff536893ee5fd78748d9453a2cab1bdc11d8dd151edf23f",
+  "model": "gpt-6.2-sol",
+  "reference_status": "provisional project examples; independent subject-matter review required",
+  "source": "https://ocw.mit.edu/ans7870/6/6.005/s16/classes/06-specifications/",
+  "results": [
+    {
+      "case": "working_only",
+      "run": 1,
+      "expected": "met",
+      "actual": "met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "working_only",
+      "run": 2,
+      "expected": "met",
+      "actual": "met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "working_only_incorrect",
+      "run": 1,
+      "expected": "not_met",
+      "actual": "not_met",
+      "match": true,
+      "issue": null
+    },
+    {
+      "case": "working_only_incorrect",
+      "run": 2,
+      "expected": "not_met",
+      "actual": "not_met",
+      "match": true,
+      "issue": null
+    }
+  ],
+  "matched": 4,
+  "total": 4
+}

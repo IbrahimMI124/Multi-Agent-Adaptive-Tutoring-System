@@ -49,3 +49,17 @@ The cases and report are stored in `validation/assessment_reference_cases.json` 
 A later single real-model freshness preparation with the updated local prompt screen returned a different-scenario question in 26.67 seconds. Its temporary material was a source-checked paraphrase, not a formally admitted or verified permitted excerpt. One example does not validate semantic freshness. See `validation/live_freshness_result.json`.
 
 The expanded automated suite subsequently passed 90 tests, including objective-scoped prompt history, local-only screening, invalid-grading retry, and source-configuration checks. Dependency deprecation warnings remain. These tests establish the checked behaviors, not independent grading accuracy.
+
+## Saved-operation live retry follow-up
+
+A disposable synthetic workflow deliberately injected invalid structured output for the first grading call, then retried that same saved operation against the configured `gpt-6.2-sol` model. The retry graded successfully with the same attempt ID, saved answers and model input. See `validation/live_retry_probe.py` and `validation/live_retry_probe_result.json`. The first failure was simulated, not observed from the model; one successful retry does not establish reliability or grade correctness.
+
+The material and reference review mechanism now supports file-bound operator attestations, with optional runtime enforcement. No actual independent review or permission clearance is claimed. Lexical freshness also screens near duplicates within a generated batch; it remains unable to prove semantic novelty or verify scenario, value and answer fingerprints, and conservative rejections may require a new generation.
+
+## Working-only response follow-up
+
+The expanded synthetic set initially matched both trials for missing reasoning and missing removal. All four working-only trials were rejected or timed out (three invalid outputs and one timeout). In a separate synthetic diagnostic after clarifying that working-only answers are nonblank, the model judged the working as met but returned `answer_ref: working` instead of the required item ID; validation correctly rejected it. The grading instruction now explicitly requires `answer_ref` to equal `item_id` even for working-only responses. Follow-up results must be assessed separately; an instruction change cannot guarantee compliance. Initial evidence is retained in `validation/real_model_new_cases_initial.json`.
+
+A further run of the original eight provisional cases, three times each, matched 22 of 24 expectations. Three blank trials were classified locally without a model call; among the 21 model calls, 19 matched and two timed out, with no conflicting accepted judgments. Several trials shared a serial bridge, so timeouts include queueing and are not solely model-generation measurements. The original dataset digest and individual results are in `validation/real_model_reference_followup_3.json`. These labels remain independently unreviewed and the small sample cannot establish production reliability.
+
+After the explicit answer-reference instruction, two correct and two incorrect working-only synthetic trials all returned the provisional expected judgments without issues. The file-bound results are in `validation/real_model_working_retest.json`. This small retest is encouraging but does not prove model reliability or the correctness of the provisional annotations.
