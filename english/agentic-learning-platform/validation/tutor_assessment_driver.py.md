@@ -1,0 +1,3 @@
+# Cross-branch Tutor and Assessment driver
+
+This explicit test requires the grounded Tutor files from the separate Tutor branch in an isolated copy of the Assessment branch. It runs the real grounded Tutor with a scripted model alongside an Assessment stub, then runs the grounded Tutor and grounded Assessment together with scripted models. The tests cover failed assessment, active-objective remediation feedback, Tutor practice entering verification history, scoped verification, unlock and replay. A multi-objective case checks that the Tutor gets guidance only for the active objective. No live model or independent content review is involved.

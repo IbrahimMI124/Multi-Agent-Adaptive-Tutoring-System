@@ -1,0 +1,16 @@
+"""Planner boundary. Workers propose academic content and assignments."""
+
+from typing import Protocol
+
+from .schemas import (
+    BuildRequest, BuildResult, FamiliarityRequest, FamiliarityResult,
+    PreviewRequest, PreviewResult, ReplanRequest, ReplanResult, ReviewRequest, ReviewResult,
+)
+
+
+class Planner(Protocol):
+    def preview_goal(self, request: PreviewRequest) -> PreviewResult: ...
+    def build_curriculum(self, request: BuildRequest) -> BuildResult: ...
+    def check_familiarity(self, request: FamiliarityRequest) -> FamiliarityResult: ...
+    def recommend_review(self, request: ReviewRequest) -> ReviewResult: ...
+    def replan_curriculum(self, request: ReplanRequest) -> ReplanResult: ...

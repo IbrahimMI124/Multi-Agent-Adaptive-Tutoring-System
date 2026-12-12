@@ -1,0 +1,3 @@
+# Live grading retry probe
+
+Create a disposable synthetic course and assessment in a temporary database. Prepare questions with the workbench engine and adapt their criteria for rubric grading. Submit synthetic answers to a model wrapper that deliberately returns malformed JSON on its first call. Verify the attempt remains in retryable grading, retry the same attempt through the configured real model, and report whether attempt identity, saved answers and model input were preserved, along with final status and any issue. Write only the result metadata to the chosen output file; credentials come from the environment. The initial failure is injected, and one successful retry does not establish a reliability rate or validate educational quality.

@@ -1,0 +1,23 @@
+{
+  "initial_outcome": "not_passed",
+  "initial_review_objectives": [
+    "spec_parts",
+    "abstraction"
+  ],
+  "verification_scope": [
+    "spec_parts",
+    "abstraction"
+  ],
+  "verification_outcome": "passed",
+  "course_completed": true,
+  "next_course_available": true,
+  "replay_identical": true,
+  "unauthenticated_attempt_status": 401,
+  "real_model": "gpt-6.2-sol",
+  "data": "synthetic unreviewed material",
+  "review_activity": "review confirmation only; no tutor lesson",
+  "limitation": "One synthetic run; not evidence of educational effectiveness or model reliability.",
+  "initial_partial_reason": "The generated rubric required explicit timing before the call and on return; the submitted explanation did not state both.",
+  "api_restart_between_attempts": true,
+  "verification_development_review_bypass": true
+}

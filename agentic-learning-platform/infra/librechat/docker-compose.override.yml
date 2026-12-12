@@ -1,0 +1,76 @@
+services:
+  api:
+    image: ghcr.io/librechat-ai/librechat:v0.8.9
+    ports: !override
+      - "127.0.0.1:3080:3080"
+    volumes:
+      - ./librechat.yaml:/app/librechat.yaml:ro
+    depends_on: !override
+      - mongodb
+      - prototype
+      - learner-api
+      - bridge-proxy
+  admin-panel:
+    profiles: [admin]
+  meilisearch:
+    profiles: [search]
+  vectordb:
+    profiles: [retrieval]
+  rag_api:
+    profiles: [retrieval]
+  prototype:
+    image: adaptive-prototype:local
+    build:
+      context: ../..
+      dockerfile: infra/librechat/stub.Dockerfile
+    restart: unless-stopped
+    environment:
+      - DEMO_DB=/data/demo.db
+    volumes:
+      - demo-data:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+  learner-api:
+    image: adaptive-prototype:local
+    command: ["uvicorn", "app.workbench:create_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]
+    restart: unless-stopped
+    depends_on:
+      - prototype
+    environment:
+      - LEARNER_DB=/data/learner.db
+      - LEARNER_ACCOUNTS=/run/learner-accounts.json
+      - PLANNER_BASE_URL=${PLANNER_BASE_URL:-}
+      - PLANNER_MODEL=${PLANNER_MODEL:-}
+      - PLANNER_API_KEY=${PLANNER_API_KEY:-}
+      - PLANNER_TIMEOUT_SECONDS=${PLANNER_TIMEOUT_SECONDS:-150}
+      - PLANNER_REASONING_EFFORT=${PLANNER_REASONING_EFFORT:-}
+      - TUTOR_BASE_URL=${TUTOR_BASE_URL:-}
+      - TUTOR_MODEL=${TUTOR_MODEL:-}
+      - TUTOR_API_KEY=${TUTOR_API_KEY:-}
+      - TUTOR_TIMEOUT_SECONDS=${TUTOR_TIMEOUT_SECONDS:-150}
+      - TUTOR_REASONING_EFFORT=${TUTOR_REASONING_EFFORT:-}
+      - TUTOR_MATERIALS=${TUTOR_MATERIALS:-/run/worker-materials/materials.json}
+      - ASSESSMENT_BASE_URL=${ASSESSMENT_BASE_URL:-}
+      - ASSESSMENT_MODEL=${ASSESSMENT_MODEL:-}
+      - ASSESSMENT_API_KEY=${ASSESSMENT_API_KEY:-}
+      - ASSESSMENT_TIMEOUT_SECONDS=${ASSESSMENT_TIMEOUT_SECONDS:-150}
+      - ASSESSMENT_MATERIALS=${ASSESSMENT_MATERIALS:-/run/worker-materials/materials.json}
+      - ASSESSMENT_MATERIALS_REVIEW=${ASSESSMENT_MATERIALS_REVIEW:-}
+      - ASSESSMENT_REQUIRE_REVIEWED_MATERIALS=${ASSESSMENT_REQUIRE_REVIEWED_MATERIALS:-1}
+    volumes:
+      - learner-data:/data
+      - ../learner-accounts.json:/run/learner-accounts.json:ro
+      - ../worker-materials:/run/worker-materials:ro
+    ports:
+      - "127.0.0.1:8001:8001"
+  bridge-proxy:
+    image: adaptive-prototype:local
+    command: ["uvicorn", "bridge_proxy:app", "--host", "0.0.0.0", "--port", "8766"]
+    restart: unless-stopped
+    depends_on:
+      - prototype
+    volumes:
+      - ../bridge-socket:/bridge
+volumes:
+  demo-data:
+  learner-data:

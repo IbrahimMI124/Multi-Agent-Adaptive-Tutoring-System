@@ -1,0 +1,3 @@
+# Real-model Assessment runtime end-to-end result
+
+A disposable run used the actual authenticated API, the configured model and synthetic unreviewed materials. The first submission was not passed, with both objectives assigned for review: one response was partial under a rubric requiring explicit timing, and the other was blank. After an API restart and review confirmation without a Tutor lesson, a fresh verification of both objectives passed. The course completed, its successor became available, replay returned the same result and an unauthenticated read returned 401. The verification ran with the explicit development-only review bypass. One synthetic run does not demonstrate model reliability, semantic freshness, or educational effectiveness.

@@ -1,0 +1,29 @@
+# Assessment and Tutor stub/driver review
+
+The analysis used remote `codex/tutor` at `fe15970ab46f9819159e25b5532791ed0951aeb1` and `codex/tutor-english` at `facbc1b2d92f2b01601d29233bf3ddfe2ba832eb`, fetched into a temporary repository. The English branch explains the Tutor implementation; it is not another implementation to merge. Neither Tutor branch was modified or merged.
+
+The Tutor worker validates the objective, assignment, scoped context and pending exercise, then obtains exact matching source excerpts. Its model receives the objective, strategy, scoped evidence, learner input, applicable remediation and excerpts; observations must cite the learner's current text. It derives assistance from the saved exercise and creates IDs itself. The Orchestrator remains responsible for persistence and progression. Its separate Tutor runtime uses a workbench Assessment; the Assessment runtime uses a workbench Tutor. The Tutor and Assessment model adapters are separate and use different `ModelUnavailable` classes, so simply exchanging those adapters without an explicit compatibility layer can mishandle failures. Tutor material configuration allows HTTP and HTTPS while Assessment requires HTTPS; decide a shared policy during integration.
+
+## Driver checks
+
+`tests/test_assessment_contract_driver.py` supplies recording Assessment and Tutor stubs. It drives authenticated preparation, mixed grading, review, Tutor practice, objective-scoped verification, unlock, replay, unauthorized access and prompt-history exclusion. It also tests malformed worker reports, blank rationales/bases/reasons/feedback, direct reference leaks, bad references and evidence, model HTTP classifications, library failures, redaction of error details, multi-objective remediation, persisted review data and legacy session fallback.
+
+`validation/tutor_assessment_driver.py` is an explicit cross-branch test, not part of the ordinary suite: it requires the actual Tutor worker files from the Tutor branch. In a disposable snapshot made from Assessment, the Tutor worker, schema, prompt, shared model-service file, Tutor runtime and Tutor tests were overlaid, and the driver was copied in. Three driver scenarios used the actual grounded Tutor, including one with the actual grounded Assessment; both model outputs were scripted. They checked review handoff, public-data boundaries, scoped verification, practice history, progression, replay and active-objective-only feedback. The 12 Tutor-branch tests and the Assessment suite were also run in that snapshot. This was not a merge or a live-model test of the combined workers.
+
+The driver revealed acceptance checks missing at the Orchestrator boundary. It now rejects blank public preparation fields, direct full-key disclosure in presentations, blank grade explanations or feedback, and direct full-key disclosure in public feedback or evidence. The grounded Assessment worker now converts library I/O failures to retryable issues and does not pass model exception text to the learner. These direct-text checks may miss partial or paraphrased keys and are not independent content review.
+
+A multi-objective failed assessment previously sent the Tutor combined feedback for all outstanding objectives. Newly saved reviews now store per-objective guidance derived from fixed evidence and the objective's public expectations. Each Tutor turn receives only the active objective's guidance. Legacy single-objective sessions fall back to their saved feedback; legacy multi-objective sessions without per-objective guidance receive a generic fallback. The original full feedback remains visible on the assessment result.
+
+## Scope and remaining work
+
+These are synthetic stub and driver tests. They validate the exercised software contracts and transitions, not educational effectiveness, model agreement, semantic freshness, source rights, or the correctness of generated questions and keys. Actual Tutor/Assessment runtime composition, a shared model/error and material policy, independent course review, and tests with the final Planner remain integration work. A direct full-key string check is not proof that a response is safe to disclose.
+
+## Recorded verification
+
+- The Assessment branch suite passed **161 tests**, with one Starlette TestClient deprecation warning. The selected Assessment worker and Assessment-Orchestrator modules reported **91% combined statement-and-branch coverage** using `coverage run --branch`; this is not 91% independent feature coverage or a correctness guarantee.
+- The disposable combined snapshot passed **176 tests**, including the 12 Tutor-branch tests and three explicit cross-branch driver scenarios. One Starlette TestClient deprecation warning remained.
+- The current Tutor integration scenarios use scripted model outputs. The earlier synthetic real-model results are recorded separately in `ASSESSMENT_REAL_MODEL_REVIEW.md` and were not rerun for this driver review.
+
+A later shared-item edge case showed that sending every public expectation from an item covering multiple objectives could defeat feedback scoping. Guidance now selects the current objective’s mapped expectation indexes. If a shared item has no complete mapping for that objective, expectations are omitted instead of guessed; dedicated items may retain their public expectations. Tests exercise both paths. This validates the mapping machinery, not whether generated mappings are educationally correct.
+
+Integration compatibility: when a single objective remains, items are not shared between objectives, every unresolved judgment belongs to that objective, and the feedback exactly matches the deterministic public renderer, the Tutor receives that same learner-facing feedback. Other cases continue to use scoped guidance. This preserves the integrated workflow while keeping shared-item fallback conservative.

@@ -1,0 +1,3 @@
+# Independent reference review worksheet
+
+The worksheet is unreviewed and unsigned. It asks an independent subject-matter reviewer to inspect the exact synthetic queue prompt, reference solution, rubric and every expected label, recording a decision and rationale for each case. It calls out alternative wording, missing requirements, reasoning, working-only responses, blanks, illegibility and adversarial instructions. The cited MIT reading supplies background; it does not certify the synthetic cases or keys. Resolve disagreements and repeat evaluation before issuing any file-bound attestation. Separate review is still needed for teaching materials, permissions, and generated items.

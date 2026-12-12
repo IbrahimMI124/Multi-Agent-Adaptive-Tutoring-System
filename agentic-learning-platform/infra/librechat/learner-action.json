@@ -1,0 +1,755 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Authenticated learner study",
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "http://learner-api:8001"
+    }
+  ],
+  "paths": {
+    "/goal-previews": {
+      "post": {
+        "operationId": "preview_goal",
+        "summary": "Preview the learner's goal",
+        "description": "Save a goal preview for the signed-in learner.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Reuse on retry only."
+                  },
+                  "goal": {
+                    "type": "string",
+                    "description": "Learning goal."
+                  },
+                  "clarifications": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "description": "Clarification from the learner."
+                    }
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "goal"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/curricula": {
+      "post": {
+        "operationId": "build_curriculum",
+        "summary": "Publish the first curriculum",
+        "description": "Use a saved preview ID to publish the first route. This fails if a plan is active.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Reuse on retry only."
+                  },
+                  "preview_id": {
+                    "type": "string",
+                    "description": "Preview ID returned by preview_goal."
+                  },
+                  "selected_direction": {
+                    "type": "string",
+                    "description": "Optional direction from the preview."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "preview_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/curricula/{version}": {
+      "get": {
+        "operationId": "get_curriculum",
+        "summary": "Read a saved curriculum version",
+        "description": "Show the requested roadmap, its active or historical status, syllabi, and prerequisite blockers.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/curricula/{version}/courses/{course_id}/sessions": {
+      "post": {
+        "operationId": "open_course",
+        "summary": "Open or resume a course",
+        "description": "For a new course, true starts as planned and false asks an optional familiarity question. Existing sessions resume their current activity.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Course ID in the saved roadmap."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Reuse on retry only."
+                  },
+                  "start_as_planned": {
+                    "type": "boolean",
+                    "description": "Use true if the learner chooses the planned assignment, false if they choose a familiarity check."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "start_as_planned"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}": {
+      "get": {
+        "operationId": "resume_session",
+        "summary": "Resume a saved study session",
+        "description": "Return the current assignment and exact pending familiarity question or exercise.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Saved session ID."
+            }
+          }
+        ]
+      }
+    },
+    "/sessions/{session_id}/familiarity": {
+      "post": {
+        "operationId": "respond_to_familiarity",
+        "summary": "Answer or skip the saved familiarity question",
+        "description": "With the exact saved question ID and raw learner answer, continue to a follow-up or planned study. To stop the check, pass continue_as_planned=true without a question ID or answer.",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Saved session ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current saved familiarity question or study assignment"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Reuse only on retry."
+                  },
+                  "question_id": {
+                    "type": "string",
+                    "description": "ID shown in the pending familiarity question. Omit when continuing as planned."
+                  },
+                  "answer": {
+                    "type": "string",
+                    "description": "Verbatim learner answer. Leave omitted when continuing as planned."
+                  },
+                  "continue_as_planned": {
+                    "type": "boolean",
+                    "description": "Set true only if the learner chooses to end familiarity and use the planned assignment."
+                  }
+                },
+                "required": [
+                  "request_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/turns": {
+      "post": {
+        "operationId": "teach_turn",
+        "summary": "Teach the next turn",
+        "description": "Use start to begin, message for a question, and exercise_answer for a response to a pending exercise.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        },
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Saved session ID."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Reuse on retry only."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "start",
+                      "message",
+                      "exercise_answer"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "Omit for a start; otherwise include the learner's message or answer."
+                  },
+                  "exercise_id": {
+                    "type": "string",
+                    "description": "Required only for exercise_answer. Use the exact pending ID."
+                  },
+                  "different_approach": {
+                    "type": "boolean",
+                    "description": "True only if the learner explicitly requests another teaching approach."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "kind"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/advance-objective": {
+      "post": {
+        "operationId": "advance_objective",
+        "summary": "Confirm moving on from the current study or review objective",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Saved session ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The saved next objective or the action to finish the assignment"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Use the same ID and inputs on retry."
+                  },
+                  "assignment_revision": {
+                    "type": "integer",
+                    "description": "The current saved assignment revision."
+                  },
+                  "objective_id": {
+                    "type": "string",
+                    "description": "The exact saved active objective ID."
+                  },
+                  "set_aside_exercise_id": {
+                    "type": "string",
+                    "description": "The exact pending exercise ID, only when the learner explicitly chooses to set it aside."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "assignment_revision",
+                  "objective_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/finish-study": {
+      "post": {
+        "operationId": "finish_study",
+        "summary": "Confirm the learner finished the current study or review assignment",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Saved session ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned public assessment state or study action"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Use the same ID and inputs on retry."
+                  },
+                  "assignment_revision": {
+                    "type": "integer",
+                    "description": "The current saved assignment revision."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "assignment_revision"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/assessments": {
+      "post": {
+        "operationId": "start_assessment",
+        "summary": "Start completion, a targeted check, or scoped verification",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Saved session ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned public assessment state or study action"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Use the same ID and inputs on retry."
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "course_completion",
+                      "targeted_check",
+                      "post_remediation_verification"
+                    ]
+                  },
+                  "objective_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Assigned mandatory objective IDs for a targeted check only. Omit for other purposes."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "purpose"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attempts/{attempt_id}": {
+      "get": {
+        "operationId": "get_attempt",
+        "summary": "Read the public presentation or accepted grade of an owned attempt",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact saved attempt ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned public assessment state or study action"
+          }
+        }
+      }
+    },
+    "/attempts/{attempt_id}/submission": {
+      "post": {
+        "operationId": "submit_assessment",
+        "summary": "Submit the learner's final answers for each saved item",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact saved attempt ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned public assessment state or study action"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Use the same ID and inputs on retry."
+                  },
+                  "answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "item_id": {
+                          "type": "string",
+                          "description": "Exact item ID from the saved presentation."
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Learner's answer. An empty string is an explicit blank."
+                        },
+                        "working": {
+                          "type": "string",
+                          "description": "Reasoning supplied by the learner."
+                        }
+                      },
+                      "required": [
+                        "item_id",
+                        "text"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "answers"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attempts/{attempt_id}/retry": {
+      "post": {
+        "operationId": "retry_assessment",
+        "summary": "Retry saved preparation or grading for an owned attempt using its frozen inputs",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact saved attempt ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The current public assessment state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this action. Reuse it only for the same action and input."
+                  }
+                },
+                "required": [
+                  "request_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attempts/{attempt_id}/abandon": {
+      "post": {
+        "operationId": "abandon_assessment",
+        "summary": "Abandon an unsubmitted attempt and return to the saved study assignment",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact saved attempt ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The closed attempt and current study state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this action. Reuse it only for the same action and input."
+                  }
+                },
+                "required": [
+                  "request_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attempts/{attempt_id}/issues": {
+      "post": {
+        "operationId": "report_assessment_issue",
+        "summary": "Report a concern with an exact assessment item for maintainer review",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Exact saved attempt ID."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A tracked report reference"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this action. Reuse it only for the same action and input."
+                  },
+                  "item_id": {
+                    "type": "string",
+                    "description": "Exact item ID from the saved presentation."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The learner's reason for reporting this item."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "item_id",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/curricula/active": {
+      "get": {
+        "operationId": "get_active_curriculum",
+        "summary": "Read the current active curriculum",
+        "description": "Use this to find the current version before starting, resuming, or replanning study.",
+        "responses": {
+          "200": {
+            "description": "Learner-visible result"
+          }
+        }
+      }
+    },
+    "/curricula/{version}/replan": {
+      "post": {
+        "operationId": "replan_curriculum",
+        "summary": "Publish a validated replacement for the saved active curriculum",
+        "description": "Use only after the learner asks to replace the active plan. Earlier versions stay readable.",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The published replacement roadmap and revision rationale."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "description": "Unique ID for this mutation. Reuse only to replay the same version, reason, and preview."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The learner's reason for replanning."
+                  },
+                  "updated_preview_id": {
+                    "type": "string",
+                    "description": "Exact accepted preview ID when the learner changes their goal."
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
