@@ -13,3 +13,7 @@ A Tutor advisory to move on refers to the current objective and cites a demonstr
 A replan report echoes the source version and preview reference. Its replacement preserves the accepted goal and direction or uses them from the updated preview. A nonblank rationale accompanies the full proposal. Activation remains an Orchestrator operation.
 
 For rubric criteria, assess reasoning in either answer or working. An empty separate working field alone does not make a complete explanation partial. Deterministic checks that cannot assess reasoning in the answer require separate working.
+
+The novelty handoff includes earlier shown prompts for a conservative lexical comparison. Scenario, value and answer fingerprint exclusions are rejected if the worker cannot enforce them.
+
+Raw earlier prompts are screened locally and are not sent to the generation model.

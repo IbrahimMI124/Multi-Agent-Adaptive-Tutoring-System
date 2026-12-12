@@ -13,3 +13,7 @@ The tests use an in-memory model double and synthetic approved material. They do
 Additional regressions check that reasoning in the answer is accepted for rubric grading, that scoped coverage gaps are reported without accepting foreign objectives, and that the runtime operation lease exceeds the model timeout.
 
 A further regression verifies that malformed generated preparation remains retryable under the same assessment attempt.
+
+New regression cases cover close prompt rewording, public-only feedback, malformed grading retry using the same submission, material file validation, and reference-case category coverage.
+
+Oversized prior prompts are rejected before a model call, keeping the local comparison bounded.

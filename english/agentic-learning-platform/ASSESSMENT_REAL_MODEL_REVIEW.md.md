@@ -9,3 +9,9 @@ After the fixes, a model-generated assessment was opened and passed through the 
 The separate answer probes covered correct, partial, wrong, blank, alternative wording, unreadable text, and an attempted instruction injection. Each was tried once. The full automated suite passed 79 tests. These results do not prove that generated questions or grading are always correct: keys and judgments still need expert review, feedback is generic, and exact prompt matching cannot guarantee semantic freshness.
 
 The actual Assessment runtime factory was also started with temporary configuration and opened a one-question targeted check using the real model. That separate targeted check was not submitted.
+
+A later repeated test used eight provisional reference examples. Fifteen of sixteen initial judgments matched; one response was structurally invalid and retryable. Four later independent calls of that same case matched. The original saved-operation retry was tested separately with a controlled failure, not demonstrated by those later model calls. These examples still need independent subject-matter review.
+
+One later real-model freshness preparation passed the local lexical screen and returned a different scenario. Its temporary material was a test paraphrase, not an admitted excerpt. One example cannot prove semantic freshness.
+
+After the later Assessment changes, the expanded automated suite passed 90 tests. This checks the implemented scenarios but does not establish that the model grades all answers correctly.

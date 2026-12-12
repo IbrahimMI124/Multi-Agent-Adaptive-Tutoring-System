@@ -9,3 +9,5 @@ The fixture tests demonstrate correct behavior of the workflow. Course reviewers
 Use fresh unaided practice as formative evidence that supports an objective-advance suggestion. The learner confirms a move before the saved objective changes. Normalized text fingerprints catch exact repeats in the workbench, and real tasks need course-specific review for substantive novelty.
 
 An assessment result supports claims about the objective and task from the original version. Keep those references visible and use only evidence from the replacement version when calculating its clearance. A future transfer decision would need to check objective alignment and comparability of the tasks.
+
+The 0.90 normalized character similarity threshold and 4,000-character per-prompt limit and 20,000-character history budget are local engineering decisions that require validation; reviewers still check semantic freshness. Feedback uses public success expectations and cannot expose the private key through this path.

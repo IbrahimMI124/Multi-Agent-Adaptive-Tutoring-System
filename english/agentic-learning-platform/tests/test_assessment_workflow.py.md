@@ -13,3 +13,7 @@ Confirm the learner sees the one-item coverage note. Reject a complete-looking w
 Exercise both normal assignment and focused review. Verify a fresh unaided task after hinted practice and an accepted suggestion after a matching response. Reopen the database and confirm the second objective, deny foreign and stale advances, and check replay leaves the newer exercise intact. Verify the last objective waits for finish-study, and focused review leads to verification of only the missed objective.
 
 Verify that open and preparing attempts are superseded with the older plan and can be read through owned history. Reject old submissions, cross-account reads, and new study on an inactive version. Verify an in-flight grade and a delayed retry can each complete the earlier course without unlocking a course in the active replacement.
+
+The freshness handoff test checks that previously shown prompts reach the exclusion record, while the learner’s earlier answer does not.
+
+Another test confirms that freshness history is scoped to the objectives of the new attempt.

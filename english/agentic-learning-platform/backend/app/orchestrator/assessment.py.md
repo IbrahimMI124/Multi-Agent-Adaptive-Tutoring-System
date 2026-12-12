@@ -15,3 +15,7 @@ An explicit retry request binds to the original operation for the attempt’s cu
 Clearing the final active objective leaves the assignment saved. Completion or verification starts only after finish-study confirmation in that state. The earlier all-skipped case goes directly to completion assessment. A new assessment review assignment clears the prior pending exercise and suggestion.
 
 A replay of preparation for a superseded open attempt returns its current terminal state. Previously submitted grading uses the frozen inputs and applies its grade to the original version, including any retry after a replacement.
+
+When preparing an assessment, the Orchestrator sends previously presented assessment and Tutor exercise prompts as well as their IDs and fingerprints. It does not send learner answers for novelty checking.
+
+The prior prompts are limited to items and exercises associated with objectives in the new attempt’s scope.

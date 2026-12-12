@@ -20,3 +20,7 @@ The worker has no database or direct progression access. The Orchestrator calls 
 5. Derive the attempt outcome: any partial or not-demonstrated objective means not passed; otherwise an inconclusive objective means inconclusive; otherwise it passes. Return simple objective-specific review or clarification guidance. The Orchestrator validates and persists the result and decides whether the course is complete.
 
 Exact fingerprint comparison does not establish semantic novelty. A matching source does not prove the model-generated key or its grading judgment is correct. These need independent educational review and evaluation; the code does not claim that they have occurred.
+
+Before accepting a new question, the worker compares it with previously shown prompt text after normalization. A similarity score of at least 0.90 is rejected. A history exceeding 20,000 characters, or scenario/value/answer fingerprints the worker cannot check, produces a novelty issue rather than a claim of freshness. This is a local lexical screen, not a guarantee against semantic repetition. If grading output is malformed, the same frozen attempt remains retryable. Feedback uses only public success expectations, with a next-step instruction; private scoring rules, solutions and model rationales are not inserted.
+
+Earlier prompt text is used only for the local comparison; it is excluded from the generation model input.
