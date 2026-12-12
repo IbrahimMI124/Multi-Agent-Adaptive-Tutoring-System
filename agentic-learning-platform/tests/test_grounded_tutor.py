@@ -96,6 +96,22 @@ def test_skips_generation_without_verified_excerpts(request_turn, library, code,
     assert model.inputs == []
 
 
+def test_start_message_can_report_an_explicit_learner_preference(request_turn):
+    preference = "Let me try the exercise myself."
+    inputs = request_turn.payload.model_copy(update={
+        "learner_input": LearnerInput(kind="start", text=preference),
+    })
+    request_turn = request_turn.model_copy(update={"payload": inputs})
+    model = Model(turn_draft(observations=[{"kind": "learner_preference", "evidence": preference}]))
+    tutor = GroundedTutor(model, Library())
+    result = tutor.teach_turn(request_turn)
+    observation, = result.output.observations
+    assert observation.kind == "learner_preference"
+    assert observation.evidence == preference and observation.assistance is None
+    model.draft["observations"][0]["kind"] = "misconception"
+    assert tutor.teach_turn(request_turn).issue.code == "invalid_output"
+
+
 def test_remediation_uses_saved_strategy_and_preserves_exercise(request_turn):
     objective = request_turn.payload.objective
     exercise = Exercise(id="saved", objective_id=objective.id, prompt="Who establishes the precondition?")

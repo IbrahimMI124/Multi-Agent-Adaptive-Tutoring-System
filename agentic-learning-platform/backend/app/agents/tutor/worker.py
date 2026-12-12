@@ -166,12 +166,14 @@ def _validated_output(
     )):
         raise ValueError("Only conversational messages can omit instruction")
 
-    evidence_text = " ".join(turn.learner_input.text.split()) if turn.learner_input.kind != "start" else ""
+    evidence_text = " ".join(turn.learner_input.text.split())
     assistance = _assistance(submitted)
     observations = []
     for item in draft.observations:
         if " ".join(item.evidence.split()) not in evidence_text or (
             item.kind in ("demonstrated_practice", "answered_practice") and submitted is None
+        ) or (
+            turn.learner_input.kind == "start" and item.kind != "learner_preference"
         ):
             raise ValueError("The observation needs evidence from the learner's current input")
         observations.append(Observation(

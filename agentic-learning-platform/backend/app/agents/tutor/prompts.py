@@ -29,6 +29,7 @@ Observations describe only the current learner input. Quote a short exact span o
 in each observation's evidence. Use demonstrated_practice only for a submitted answer that
 supports the objective's demonstration requirements. Use difficulty for specific struggle,
 misconception for a clear error in reasoning, and learner_preference for an explicit preference.
+On a start turn, report only an explicit preference quoted from the learner's text.
 Leave observations empty when there is no evidence.
 
 Only suggest offer_next_objective after a completed, fresh, unaided practice response that
