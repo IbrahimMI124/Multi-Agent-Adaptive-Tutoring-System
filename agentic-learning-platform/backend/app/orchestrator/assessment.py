@@ -5,6 +5,7 @@ import sqlite3
 from uuid import uuid4
 
 from ..agents.assessment.agent import AssessmentEngine
+from ..agents.assessment.feedback import render_public_feedback
 from ..agents.assessment.schemas import (
     Answer, Exclusions, GradeInput, GradeRequest, GradeResult, Graded, PrepareInput, PrepareRequest, PrepareResult, Scope,
     prompt_fingerprint,
@@ -415,7 +416,8 @@ class AssessmentWorkflow:
                 assignment_revision=state.assignment_revision + 1,
                 remediation=Remediation(missed_objective_ids=ids, feedback=grade.feedback),
                 remediation_feedback_by_objective={
-                    objective_id: _scoped_review_feedback(attempt, grade, objective_id)
+                    objective_id: (_single_objective_public_feedback(attempt, grade, objective_id)
+                                   if len(ids) == 1 else _scoped_review_feedback(attempt, grade, objective_id))
                     for objective_id in ids
                 },
             )
@@ -451,3 +453,15 @@ def _scoped_review_feedback(attempt: Attempt, grade, objective_id: str) -> str:
             rendered = " ".join(text if text.endswith((".", "?", "!")) else text + "." for text in expectations)
             parts.append(f"Question {item.presentation.id}: {rendered}")
     return " ".join(parts)
+
+
+def _single_objective_public_feedback(attempt: Attempt, grade, objective_id: str) -> str:
+    """Keep the original feedback only when its scope is mechanically verifiable."""
+    assert attempt.prepared is not None
+    snapshot = attempt.prepared.snapshot
+    unresolved = {judgment.objective_id for judgment in grade.judgments if judgment.outcome != "met"}
+    shared = any(len({criterion.objective_id for criterion in item.criteria}) > 1 for item in snapshot.items)
+    canonical = render_public_feedback(snapshot, grade.judgments, grade.outcome)
+    if not shared and unresolved == {objective_id} and grade.feedback == canonical:
+        return grade.feedback
+    return _scoped_review_feedback(attempt, grade, objective_id)
