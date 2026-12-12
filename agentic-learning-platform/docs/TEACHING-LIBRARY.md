@@ -18,6 +18,15 @@ Assessment preparation saves the permitted material needed for offline scoring o
 
 ## Initial source set
 
+The Planner catalogue has brief paraphrased coverage notes for MIT readings
+on [Specifications](https://ocw.mit.edu/ans7870/6/6.005/s16/classes/06-specifications/specs/),
+[Designing Specifications](https://ocw.mit.edu/ans7870/6/6.005/s16/classes/07-designing-specs/),
+and [Abstract Data Types](https://ocw.mit.edu/ans7870/6/6.005/s16/classes/12-abstract-data-types/).
+It uses the CMU syllabus for course scope and a [CMU SEI trade-off analysis
+report](https://www.sei.cmu.edu/library/steps-in-an-architecture-tradeoff-analysis-method-quality-attribute-models-and-analysis/)
+for topic-level architecture analysis. The notes describe coverage and
+are supplied in a separate field from permitted excerpts.
+
 For the first two-course demo, use MIT’s course readings for interface specifications and modularity, and Carnegie Mellon’s architecture syllabus to justify outcomes around trade-offs. Select item-level support before generating an assessment. [MIT designing specifications](https://ocw.mit.edu/ans7870/6/6.005/s16/classes/07-designing-specs/) · [MIT abstraction and modularity](https://ocw.mit.edu/ans7870/6/6.005/s16/classes/12-abstract-data-types/) · [CMU architecture syllabus](https://mse.s3d.cmu.edu/0_documents/syllabi/sp2024/17633-sp2024-software-architecures-mseprof.pdf)
 
 University examples in the Planner illustrate how sources inform different routes. Seed only materials that have a documented use and enough detail for the supported demo.

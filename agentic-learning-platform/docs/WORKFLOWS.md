@@ -71,6 +71,11 @@ Abandonment returns to the saved assignment and closes any pending
 preparation. Issue reports persist under the owned attempt and item.
 Maintainer adjudication remains a separate implementation step.
 
+After a completion or verification grade with outstanding objectives,
+resume the session to read `review_guidance` alongside the saved assignment.
+Each entry carries objective IDs and a next practice step. The supporting
+evidence references stay in the private study record.
+
 The Tutor can recommend switching after a learner request or repeated
 difficulty. The Orchestrator records an accepted switch and sends the
 selected instructions on the following turn. Resume returns the active

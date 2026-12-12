@@ -17,6 +17,8 @@ class Material(Contract):
     source: SourceReference
     permitted_excerpt: str | None = None
     version_fingerprint: str | None = None
+    coverage_summary: str | None = None
+    coverage_level: Literal["course", "topic"] = "topic"
 
 
 class MaterialResult(Contract):

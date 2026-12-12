@@ -70,3 +70,34 @@ Clarify goals that lack a workable direction. Use the available prompt budget fo
 2. Required outcomes, topics, and prerequisite edges resolve to the defined objective records.
 3. Two learners with the same route can receive different work after an optional familiarity exchange on published objectives.
 4. Accepted assessment evidence can yield a targeted review recommendation; explicit replanning yields a validated replacement proposal.
+
+## First model-backed implementation
+
+The [GroundedPlanner](agentic-learning-platform/backend/app/agents/planner/worker.py)
+implements preview, curriculum drafting, and replanning for the initial
+software architecture catalogue. Use the model to interpret a free-form goal
+or ask one focused question. Plan dependencies from the milestone, then
+draft syllabi with observable objectives and demonstration tasks. This
+follows the [assessment research basis](agentic-learning-platform/docs/PEDAGOGY-AND-ASSESSMENT.md#how-assessment-supports-course-decisions).
+
+The model cites catalogue IDs. The worker resolves those to library records,
+requires topic-level sources for topics and objectives, and validates the
+shared plan structure and every course's path to a milestone. Course
+reviewers evaluate whether the selected tasks and sources support their
+intended claims.
+
+Course entry and review use local rules over evidence the Orchestrator
+supplies. For familiarity, show the mandatory objectives in syllabus order.
+Use the learner's explicit selection for that exact saved question, with
+one focused follow-up if the selection is unclear. Keep the normal study
+assignment for unresolved objectives. The numbered choices and one
+follow-up are MVP interaction choices to validate with learners. The
+[research basis](agentic-learning-platform/docs/PEDAGOGY-AND-ASSESSMENT.md#how-assessment-supports-course-decisions)
+keeps self-report separate from the formal evidence required for clearance.
+
+For review, cite evidence from the specific completion or verification
+attempt and give a next practice step for its unresolved objectives.
+Distinguish incomplete work from an inconclusive judgment and keep the
+assessment feedback available. The Orchestrator applies recommendations
+to the outstanding scope and fills gaps in the recommendations with its
+standard review assignment.

@@ -47,7 +47,7 @@ Accept an action-specific result or structured issue from every completed worker
 2. When an available course opens, offer the optional familiarity conversation and persist its assignment. Restore saved assignments and pending work on re-entry.
 3. Save learner input, select the teaching strategy, and invoke one Tutor call for a normal turn. Save the reply and validated observations before choosing the next action.
 4. When an assessment becomes available, allocate its ID before preparing it. Save the returned presentation and grading snapshot before showing questions. Freeze the final submission before grading.
-5. Accept the grade, append evidence, and update eligible progression in one transaction. Provide targeted review where needed. Use objective feedback directly if a Planner review recommendation is unavailable.
+5. After validating a completion or verification grade, ask the Planner for review advice when the active course has a gap. Check that each recommendation cites a matching objective judgment from that attempt. Accept the grade, append evidence, and save eligible progression and review in one transaction. Use the standard review assignment and the objective feedback when guidance is unavailable.
 6. Refresh summary text on the [Learning Context cadence](agentic-learning-platform/backend/app/agents/learning_context/AGENT.md#update-and-conflict-rules). Construct subsequent snapshots from the current accepted evidence and relevant conversation.
 
 ## 8. Decision Rules

@@ -33,6 +33,7 @@ Use evidence-centered design. State what the learner should be able to do, speci
 | Decision | Evidence and limits |
 | --- | --- |
 | Give feedback or recommend review | Use specific feedback from a scoped observation or targeted check. Give a concrete next step and retain the practice assistance record. |
+| Assign review after a completion or verification grade | Use the latest validated judgment on each outstanding objective to choose a practice step. An inconclusive result calls for fresh evidence. The grade and the completion series determine which objectives still require verification. |
 | Offer course assessment | Use the saved assignment and the learner's readiness confirmation. A familiarity skip affects instruction. Course assessment still covers all mandatory objectives. |
 | Record course completion | Require eligible completion or verification evidence on every mandatory objective in the series. Link each judgment to its saved criterion and submitted item. Show when an objective rests on one item. |
 | Verify after review | Use a materially fresh task with comparable reasoning demands. Verify only the remaining objectives and preserve earlier eligible evidence in the series. |

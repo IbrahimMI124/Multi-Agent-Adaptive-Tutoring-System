@@ -87,6 +87,33 @@ revocable, expiring cookie. The API also accepts the session token in a bearer h
 such as the LibreChat Action runner. The local binding
 uses per-agent credentials so it needs no shared identity service.
 
+## Try the model-backed Planner
+
+Use the authenticated study agent to preview a software architecture goal and
+publish or replan it. The standard setup uses fixtures. To opt into the
+Planner backed by the local Codex bridge, run the usual bootstrap on this branch,
+then run these commands from the project directory:
+
+```bash
+(
+  cd .local/librechat
+  PLANNER_BASE_URL=http://bridge-proxy:8766/v1 \
+    PLANNER_MODEL=gpt-6.2-sol \
+    PLANNER_REASONING_EFFORT=low \
+    PLANNER_API_KEY="$(sed -n 's/^CODEX_BRIDGE_KEY=//p' .env)" \
+    docker compose up -d --no-deps --force-recreate learner-api
+)
+python infra/librechat/provision_study.py
+```
+
+A Chat Completions-compatible service can also supply the URL, model, and
+key. Set `PLANNER_REASONING_EFFORT` for endpoints that accept the setting.
+The model request timeout defaults to 150 seconds and can be adjusted with
+`PLANNER_TIMEOUT_SECONDS`.
+Use the generated catalogue to test planning and roadmap reads. The
+seeded Tutor and Assessment adapters provide their own fixture route for
+end-to-end teaching and grading until the real workers are integrated.
+
 ## Check the documented workflow
 
 ```bash

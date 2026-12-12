@@ -62,7 +62,8 @@ def run_familiarity(
         references=References(curriculum_version=curriculum.version, course_id=course.id,
                               session_id=session.context.session_id),
         payload=FamiliarityInput(curriculum=curriculum, course_id=course.id, evidence=evidence,
-                                 answer=answer, remaining_prompt_budget=budget),
+                                 answer=answer, remaining_prompt_budget=budget,
+                                 question=session.familiarity_question if answer is not None else None),
     )
     try:
         raw = planner.check_familiarity(request)

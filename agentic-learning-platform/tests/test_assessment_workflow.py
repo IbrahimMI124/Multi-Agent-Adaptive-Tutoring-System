@@ -5,9 +5,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.agents.assessment.workbench import WorkbenchAssessment
+from app.agents.planner.schemas import Recommendations, ReviewResult
 from app.agents.planner.workbench import WorkbenchPlanner
 from app.agents.tutor.workbench import WorkbenchTutor
 from app.api.learner_app import create_learner_app
+from app.contracts.models import StudyRecommendation
 from app.db.database import OrchestratorDatabase
 
 ACCOUNTS = {"a": "test-secret-a", "b": "test-secret-b"}
@@ -132,6 +134,40 @@ def test_finishing_a_focused_review_advances_to_verification(tmp_path):
         assert ready["next_action"] == "start_verification"
         verify = post(learner, session+"/assessments", "verify", purpose="post_remediation_verification")
         assert verify["scope"]["objective_ids"] == ["abstraction"]
+
+
+@pytest.mark.parametrize("failure", ["timeout", "wrong_evidence"])
+def test_invalid_planner_review_falls_back_without_losing_the_grade(tmp_path, failure):
+    class FaultyPlanner(WorkbenchPlanner):
+        def recommend_review(self, request):
+            if failure == "timeout":
+                raise TimeoutError
+            spec_evidence = next(e for e in request.payload.evidence if e.objective_id == "spec_parts")
+            return ReviewResult(
+                request_id=request.request_id, action=request.action, references=request.references,
+                output=Recommendations(recommendations=(StudyRecommendation(
+                    course_id=request.payload.course_id, objective_ids=("abstraction",), action="review",
+                    reason="An unsupported recommendation.", evidence_refs=(spec_evidence.id,),
+                ),)),
+            )
+
+    app = create_learner_app(
+        OrchestratorDatabase(tmp_path / "fallback.db"), ACCOUNTS, FaultyPlanner(),
+        WorkbenchTutor(), WorkbenchAssessment(),
+    )
+    with TestClient(app) as learner:
+        sign_in(learner, "a")
+        state = route(learner)
+        session = f"/sessions/{state['session_id']}"
+        post(learner, session+"/finish-study", "confirm", assignment_revision=state["assignment_revision"])
+        attempt = post(learner, session+"/assessments", "prepare")
+        report = post(learner, submit_url(attempt), "grade", answers=[
+            answer(items(attempt)[0], SPEC), answer(items(attempt)[1], ""),
+        ])
+        assert report["status"] == "graded" and report["review_objective_ids"] == ["abstraction"]
+        assert learner.get(session).json()["review_guidance"] == [{
+            "objective_ids": ["abstraction"], "reason": "Review the objectives still outstanding.",
+        }]
 
 
 def test_review_verification_and_unlock_via_authenticated_api(tmp_path):
