@@ -373,3 +373,47 @@ def test_scoped_review_feedback_does_not_repeat_other_objective_expectations(map
     feedback = _scoped_review_feedback(attempt, grade, criterion1.objective_id)
     assert 'Other objective public expectation' not in feedback
     assert ('First objective public expectation' in feedback) is mapped
+
+
+def test_single_objective_review_reuses_only_verified_public_feedback():
+    from app.agents.assessment.schemas import Answer, GradeInput, GradeRequest
+    from app.agents.assessment.worker import GroundedAssessment
+    from app.orchestrator.assessment import _single_objective_public_feedback
+    from app.orchestrator.assessment_state import Attempt
+    from tests.test_grounded_assessment import requests, Model, Library
+    request, prepared = requests()
+    first, second = prepared.snapshot.items
+    answers = (Answer(item_id=first.presentation.id, text='answer', working='reasoning'),
+               Answer(item_id=second.presentation.id, text=''))
+    grade = GroundedAssessment(Model(prepared), Library()).grade_submission(GradeRequest(request_id='grade',
+        action='grade_submission', references=request.references, payload=GradeInput(snapshot=prepared.snapshot, answers=answers))).output
+    attempt = Attempt(id='attempt', session_id='s', curriculum_version=1, course_id=prepared.snapshot.course_id,
+                      scope=prepared.snapshot.scope, status='graded', prepared=prepared, answers=answers)
+    assert _single_objective_public_feedback(attempt, grade, 'abstraction') == grade.feedback
+    untrusted = grade.model_copy(update={'feedback': 'spec_parts: unrelated feedback'})
+    scoped = _single_objective_public_feedback(attempt, untrusted, 'abstraction')
+    assert 'spec_parts' not in scoped and 'abstraction' in scoped
+
+
+def test_single_outstanding_objective_does_not_reuse_shared_item_feedback():
+    from app.agents.assessment.schemas import Answer, GradeInput, GradeRequest
+    from app.agents.assessment.worker import GroundedAssessment
+    from app.orchestrator.assessment import _single_objective_public_feedback
+    from app.orchestrator.assessment_state import Attempt
+    from tests.test_grounded_assessment import requests, Model, Library
+    request, prepared = requests()
+    first, second = prepared.snapshot.items
+    public = first.presentation.model_copy(update={'success_expectations': ('First objective expectation.', 'Second objective expectation.')})
+    criteria = (first.criteria[0].model_copy(update={'public_expectation_indexes': (0,)}),
+                second.criteria[0].model_copy(update={'public_expectation_indexes': (1,)}))
+    item = first.model_copy(update={'presentation': public, 'criteria': criteria})
+    snap = prepared.snapshot.model_copy(update={'items': (item,)})
+    prepared = prepared.model_copy(update={'snapshot': snap, 'presentation': prepared.presentation.model_copy(update={'items': (public,)})})
+    answer = Answer(item_id=public.id, text='')
+    grade = GroundedAssessment(Model(prepared), Library()).grade_submission(GradeRequest(request_id='grade', action='grade_submission',
+        references=request.references, payload=GradeInput(snapshot=snap, answers=(answer,)))).output
+    attempt = Attempt(id='attempt', session_id='s', curriculum_version=1, course_id=snap.course_id, scope=snap.scope,
+                      status='graded', prepared=prepared, answers=(answer,))
+    scoped = _single_objective_public_feedback(attempt, grade, 'spec_parts')
+    assert 'First objective expectation' in scoped and 'Second objective expectation' not in scoped
+    assert scoped != grade.feedback
