@@ -34,6 +34,7 @@ class TeachingSession(Contract):
     seen_practice_prompts: tuple[str, ...] = ()
     advance_suggestion: AdvanceSuggestion | None = None
     remediation: Remediation | None = None
+    remediation_feedback_by_objective: dict[str, str] = Field(default_factory=dict)
     familiarity_question: FamiliarityQuestion | None = None
     familiarity_question_ids: tuple[str, ...] = Field(default=(), max_length=2)
     skipped_instruction_objective_ids: tuple[str, ...] = ()
@@ -112,7 +113,12 @@ class Orchestrator:
                     assignment_revision=session.assignment_revision, strategy=current_instructions(session.strategy),
                     context=tutor_snapshot(session.context, frozenset({objective.id})),
                     learner_input=learner_input, pending_exercise=session.pending_exercise,
-                    remediation=session.remediation, approved_sources=objective.sources,
+                    remediation=(Remediation(missed_objective_ids=(objective.id,), feedback=(
+                        session.remediation_feedback_by_objective.get(objective.id)
+                        or (session.remediation.feedback if len(session.remediation.missed_objective_ids) == 1
+                            else "Review this objective and try a fresh practice task.")
+                    )) if session.remediation and objective.id in session.remediation.missed_objective_ids else None),
+                    approved_sources=objective.sources,
                 ),
             )
 

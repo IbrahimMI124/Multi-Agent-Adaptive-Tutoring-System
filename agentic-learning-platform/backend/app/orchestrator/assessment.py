@@ -351,11 +351,40 @@ class AssessmentWorkflow:
                 ),),
                 assignment_revision=state.assignment_revision + 1,
                 remediation=Remediation(missed_objective_ids=ids, feedback=grade.feedback),
+                remediation_feedback_by_objective={
+                    objective_id: _scoped_review_feedback(attempt, grade, objective_id)
+                    for objective_id in ids
+                },
             )
             attempt = attempt.model_copy(update={"review_objective_ids": ids})
         else:
             self.repository.complete(db, learner_id, version, course_id)
-            updates.update(course_complete=True, remediation=None)
+            updates.update(course_complete=True, remediation=None, remediation_feedback_by_objective={})
             attempt = attempt.model_copy(update={"course_complete": True})
         self.repository.save_study(db, learner_id, state.model_copy(update=updates))
         return attempt
+
+
+def _scoped_review_feedback(attempt: Attempt, grade, objective_id: str) -> str:
+    """Build current-objective guidance from public expectations and fixed evidence."""
+    assert attempt.prepared is not None
+    evidence = next((entry for entry in grade.objective_evidence if entry.objective_id == objective_id), None)
+    status = evidence.status if evidence is not None else "inconclusive"
+    parts = [f"Assessment result for {objective_id}: {status}. Review this objective and try a fresh practice task."]
+    for item in attempt.prepared.snapshot.items:
+        relevant = [criterion for criterion in item.criteria if criterion.required and criterion.objective_id == objective_id]
+        if not relevant:
+            continue
+        if all(criterion.public_expectation_indexes for criterion in relevant):
+            indexes = sorted({index for criterion in relevant for index in criterion.public_expectation_indexes})
+            selected = (item.presentation.success_expectations[index] for index in indexes)
+        elif all(criterion.objective_id == objective_id for criterion in item.criteria):
+            selected = iter(item.presentation.success_expectations)
+        else:
+            # An unmapped shared item cannot safely attribute its expectations.
+            selected = iter(())
+        expectations = [text.strip() for text in selected if text.strip()]
+        if expectations:
+            rendered = " ".join(text if text.endswith((".", "?", "!")) else text + "." for text in expectations)
+            parts.append(f"Question {item.presentation.id}: {rendered}")
+    return " ".join(parts)
