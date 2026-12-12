@@ -28,8 +28,8 @@
     {
       "id": "paraphrase",
       "expected_reject": true,
-      "actual_reject": false,
-      "match": false
+      "actual_reject": true,
+      "match": true
     },
     {
       "id": "different_scenario",
@@ -48,8 +48,26 @@
       "expected_reject": false,
       "actual_reject": false,
       "match": true
+    },
+    {
+      "id": "unseen_paraphrase",
+      "expected_reject": true,
+      "actual_reject": false,
+      "match": false
+    },
+    {
+      "id": "distinct_sort",
+      "expected_reject": false,
+      "actual_reject": true,
+      "match": false
+    },
+    {
+      "id": "distinct_operation",
+      "expected_reject": false,
+      "actual_reject": true,
+      "match": false
     }
   ],
-  "matched": 7,
-  "total": 8
+  "matched": 8,
+  "total": 11
 }

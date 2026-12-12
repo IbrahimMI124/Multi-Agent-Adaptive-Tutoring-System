@@ -206,7 +206,7 @@ def test_runtime_reserves_more_than_model_timeout(monkeypatch, tmp_path):
     import app.assessment_runtime as runtime
     material = tmp_path / 'material.json'; material.write_text('{}')
     accounts = tmp_path / 'accounts.json'; accounts.write_text('{"learner": "secret"}')
-    for key, value in {'LEARNER_DB':str(tmp_path / 'state.db'), 'LEARNER_ACCOUNTS':str(accounts), 'ASSESSMENT_BASE_URL':'http://localhost:1/v1', 'ASSESSMENT_MODEL':'test', 'ASSESSMENT_API_KEY':'test', 'ASSESSMENT_MATERIALS':str(material), 'ASSESSMENT_TIMEOUT_SECONDS':'150'}.items():
+    for key, value in {'LEARNER_DB':str(tmp_path / 'state.db'), 'LEARNER_ACCOUNTS':str(accounts), 'ASSESSMENT_BASE_URL':'http://localhost:1/v1', 'ASSESSMENT_MODEL':'test', 'ASSESSMENT_API_KEY':'test', 'ASSESSMENT_MATERIALS':str(material), 'ASSESSMENT_TIMEOUT_SECONDS':'150', 'ASSESSMENT_REQUIRE_REVIEWED_MATERIALS':'0'}.items():
         monkeypatch.setenv(key, value)
     captured = {}
     def factory(*args, **kwargs):
@@ -265,6 +265,7 @@ def test_feedback_uses_only_public_expectations_not_private_rationale():
     answers = (Answer(item_id=public.id, text=''), Answer(item_id=snap.items[1].presentation.id, text='answer', working='reason'))
     grade = GroundedAssessment(Model(prepared), Library()).grade_submission(GradeRequest(request_id='grade', action='grade_submission', references=request.references, payload=GradeInput(snapshot=snap, answers=answers))).output
     assert 'Explain the caller obligation.' in grade.feedback
+    assert 'obligation..' not in grade.feedback
     assert first.reference_solution not in grade.feedback
     assert all(rule not in grade.feedback for rule in first.criteria[0].scoring_rules)
 
@@ -604,3 +605,51 @@ def test_reference_evaluation_records_exact_dataset_digest(monkeypatch, tmp_path
     reference = Path(evaluate_assessment.__file__).with_name('assessment_reference_cases.json')
     assert report['reference_sha256'] == hashlib.sha256(reference.read_bytes()).hexdigest()
     assert report['matched'] == report['total'] == 1
+
+
+def test_rejects_key_in_top_level_instructions_or_other_question():
+    request, prepared = requests()
+    key = prepared.snapshot.items[0].reference_solution
+    leaked_instructions = prepared.model_copy(update={'presentation': prepared.presentation.model_copy(update={'instructions': key})})
+    result = GroundedAssessment(Model(leaked_instructions), Library()).prepare_assessment(request)
+    assert result.issue and result.issue.code == 'invalid_output'
+    first, second = prepared.snapshot.items
+    second_public = second.presentation.model_copy(update={'instructions': key})
+    second = second.model_copy(update={'presentation': second_public})
+    leaked_item = prepared.model_copy(update={'snapshot': prepared.snapshot.model_copy(update={'items': (first, second)}),
+        'presentation': prepared.presentation.model_copy(update={'items': (first.presentation, second_public)})})
+    result = GroundedAssessment(Model(leaked_item), Library()).prepare_assessment(request)
+    assert result.issue and result.issue.code == 'invalid_output'
+
+
+def test_coverage_gap_does_not_expose_untrusted_model_text():
+    request, _ = requests()
+    class GapModel:
+        def generate(self, *args):
+            return json.dumps({'coverage_gap': 'PRIVATE SOURCE OR INJECTED INSTRUCTION', 'objective_ids': ['abstraction']})
+    result = GroundedAssessment(GapModel(), Library()).prepare_assessment(request)
+    assert result.issue.code == 'target_ungrounded'
+    assert result.issue.affected_refs == ('abstraction',)
+    assert 'PRIVATE SOURCE' not in result.model_dump_json()
+
+
+def test_runtime_requires_review_by_default(monkeypatch, tmp_path):
+    import pytest
+    import app.assessment_runtime as runtime
+    material = tmp_path / 'material.json'; material.write_text('{}')
+    for key, value in {'ASSESSMENT_BASE_URL': 'http://localhost:1/v1', 'ASSESSMENT_MODEL': 'test',
+        'ASSESSMENT_API_KEY': 'test', 'ASSESSMENT_MATERIALS': str(material)}.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv('ASSESSMENT_REQUIRE_REVIEWED_MATERIALS', raising=False)
+    monkeypatch.delenv('ASSESSMENT_MATERIALS_REVIEW', raising=False)
+    with pytest.raises(ValueError, match='review record'):
+        runtime.create_app()
+
+
+def test_local_alias_freshness_detects_supported_paraphrase_but_not_different_topic():
+    from app.agents.assessment.worker import too_similar
+    original = 'Explain what the caller must ensure before invoking the operation.'
+    paraphrase = 'Describe the precondition the client is responsible for satisfying before a call.'
+    different = 'Describe why queue implementation details may change while promised behavior remains stable.'
+    assert too_similar(original, paraphrase)
+    assert not too_similar(original, different)

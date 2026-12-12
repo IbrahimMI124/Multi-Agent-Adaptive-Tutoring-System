@@ -46,10 +46,23 @@ for one objective are rejected. This is structural validation, not source
 approval or a check of excerpt permissions.
 
 Previously seen prompts for the assessed objectives are passed from the Orchestrator for local screening;
-the raw prompts are not sent to the generation model. A conservative lexical similarity screen rejects exact and close
-repeats at 0.90 normalized character similarity. A prompt larger than 4,000 characters, a history larger than 20,000
+the raw prompts are not sent to the generation model. A conservative local screen rejects exact and close repeats using character, reordered-token and limited English alias overlap. The alias screen can reject different tasks and miss paraphrases. A prompt larger than 4,000 characters, a history larger than 20,000
 characters and scenario/value/answer fingerprints that cannot be checked are
 rejected rather than treated as verified. These are local limits, not proof of
 semantic novelty. Invalid grading output can be retried using the same frozen
 attempt. Feedback uses public success expectations and does not disclose private
 rubric text or reference solutions.
+
+## Run the model-backed API locally
+
+This is a separate authenticated API, not the default LibreChat workbench or a production deployment. Planner and Tutor remain the workbench implementations. Install `backend/requirements-dev.txt`, set `PYTHONPATH=backend`, and supply a running OpenAI-compatible chat-completions endpoint and its model name and API key. Never commit these credentials.
+
+For a disposable development example, choose a **new** directory whose parent already exists and run:
+
+```bash
+PYTHONPATH=backend python -m app.assessment_demo --directory /tmp/my-assessment-demo
+```
+
+The command refuses to overwrite an existing directory. It creates a private demo account and synthetic material for the seeded objectives, then prints the environment assignments and startup command. The generated excerpts are project-authored examples, not reviewed university excerpts or evidence of permission, and must not be used for real learners. The printed development command explicitly disables the runtime’s default review requirement. Read the `demo` account password from the private `accounts.json` file. Set `ASSESSMENT_BASE_URL`, `ASSESSMENT_MODEL`, and `ASSESSMENT_API_KEY` for your own endpoint, run the printed exports and launch command, and open `http://127.0.0.1:8002/docs`. Use `POST /auth/session` to sign in and follow the goal-preview, curriculum, session, finish-study and assessment endpoints. The browser keeps the session cookie. Start with a fresh directory if you want an independent synthetic run; don't delete an existing one unless you intentionally want to reset it.
+
+For actual course material, replace the synthetic mapping with independently reviewed source material and set `ASSESSMENT_MATERIALS_REVIEW` as described in `validation/REVIEW_GUIDE.md`. The record is an operator attestation, not independent identity verification. Generated items and keys still need human review before high-stakes use. The API rejects directly repeated complete reference-solution text in all public presentation fields; this is not a guarantee against partial or paraphrased answer disclosure. A model-reported coverage gap is returned with a fixed safe message and scoped objective IDs, not arbitrary model text.

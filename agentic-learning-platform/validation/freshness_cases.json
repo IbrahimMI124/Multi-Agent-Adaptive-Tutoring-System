@@ -2,13 +2,71 @@
   "status": "provisional synthetic examples; independent course review required",
   "definition": "Repeated means the same underlying task or only superficial changes; a materially different task can assess the same objective.",
   "cases": [
-    {"id":"identical", "prior":"Explain the caller obligation and the operation guarantee for a queue.", "candidate":"Explain the caller obligation and the operation guarantee for a queue.", "expected_reject":true},
-    {"id":"reordered", "prior":"Explain the caller obligation and the operation guarantee for a queue.", "candidate":"For a queue, explain the operation guarantee and the caller obligation.", "expected_reject":true},
-    {"id":"number_swap", "prior":"A car travels 50 kilometers in 2 hours. Compute its speed and explain your calculation.", "candidate":"A car travels 70 kilometers in 2 hours. Compute its speed and explain your calculation.", "expected_reject":true},
-    {"id":"punctuation", "prior":"What must the caller establish before invoking this queue operation? Explain why.", "candidate":"What must the caller establish before invoking this queue operation! Explain why?", "expected_reject":true},
-    {"id":"paraphrase", "prior":"Explain what the caller must ensure before invoking the operation.", "candidate":"Describe the precondition the client is responsible for satisfying before a call.", "expected_reject":true},
-    {"id":"different_scenario", "prior":"For a queue pop, explain which obligation is the precondition and what the operation guarantees.", "candidate":"A file reader requires a path to exist and promises to return its content. Identify the client duty and explain what is guaranteed.", "expected_reject":false},
-    {"id":"different_concept", "prior":"Explain the caller obligation and the operation guarantee for a queue.", "candidate":"Describe why hiding internal state makes a software interface easier to change.", "expected_reject":false},
-    {"id":"short_reordered", "prior":"A B C D", "candidate":"D C B A", "expected_reject":false}
+    {
+      "id": "identical",
+      "prior": "Explain the caller obligation and the operation guarantee for a queue.",
+      "candidate": "Explain the caller obligation and the operation guarantee for a queue.",
+      "expected_reject": true
+    },
+    {
+      "id": "reordered",
+      "prior": "Explain the caller obligation and the operation guarantee for a queue.",
+      "candidate": "For a queue, explain the operation guarantee and the caller obligation.",
+      "expected_reject": true
+    },
+    {
+      "id": "number_swap",
+      "prior": "A car travels 50 kilometers in 2 hours. Compute its speed and explain your calculation.",
+      "candidate": "A car travels 70 kilometers in 2 hours. Compute its speed and explain your calculation.",
+      "expected_reject": true
+    },
+    {
+      "id": "punctuation",
+      "prior": "What must the caller establish before invoking this queue operation? Explain why.",
+      "candidate": "What must the caller establish before invoking this queue operation! Explain why?",
+      "expected_reject": true
+    },
+    {
+      "id": "paraphrase",
+      "prior": "Explain what the caller must ensure before invoking the operation.",
+      "candidate": "Describe the precondition the client is responsible for satisfying before a call.",
+      "expected_reject": true
+    },
+    {
+      "id": "different_scenario",
+      "prior": "For a queue pop, explain which obligation is the precondition and what the operation guarantees.",
+      "candidate": "A file reader requires a path to exist and promises to return its content. Identify the client duty and explain what is guaranteed.",
+      "expected_reject": false
+    },
+    {
+      "id": "different_concept",
+      "prior": "Explain the caller obligation and the operation guarantee for a queue.",
+      "candidate": "Describe why hiding internal state makes a software interface easier to change.",
+      "expected_reject": false
+    },
+    {
+      "id": "short_reordered",
+      "prior": "A B C D",
+      "candidate": "D C B A",
+      "expected_reject": false
+    },
+    {
+      "id": "unseen_paraphrase",
+      "prior": "Explain what the caller must ensure before invoking the operation.",
+      "candidate": "Why must clients make sure the method prerequisites hold before using it?",
+      "expected_reject": true
+    },
+    {
+      "id": "distinct_sort",
+      "prior": "Explain how a queue stores elements and identify its first item.",
+      "candidate": "Explain how a stack stores elements and identify its first item.",
+      "expected_reject": false
+    },
+    {
+      "id": "distinct_operation",
+      "prior": "Explain how to add a record to the database while preserving the contract.",
+      "candidate": "Explain how to delete a record from the database while preserving the contract.",
+      "expected_reject": false
+    }
   ]
 }

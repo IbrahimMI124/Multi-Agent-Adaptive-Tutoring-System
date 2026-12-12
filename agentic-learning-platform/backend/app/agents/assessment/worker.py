@@ -22,6 +22,14 @@ GRADE = '''Judge each nonblank response against only the frozen item, criterion,
 NOVELTY_SIMILARITY = 0.90
 NOVELTY_TOKEN_SIMILARITY = 0.95
 NOVELTY_TOKEN_MINIMUM = 8
+# Limited English alias screen for common interface-contract wording. This is
+# deliberately conservative and may reject distinct questions; it cannot
+# establish semantic equivalence or understand other languages.
+NOVELTY_ALIAS_MINIMUM = 4
+NOVELTY_ALIAS_SIMILARITY = 0.88
+NOVELTY_ALIAS_STOPWORDS = frozenset({'a', 'an', 'the', 'what', 'for', 'of', 'is', 'to', 'must', 'responsible', 'be', 'are', 'that', 'before'})
+NOVELTY_ALIASES = {'describe': 'explain', 'caller': 'client', 'ensure': 'satisfy', 'satisfying': 'satisfy',
+                   'invoking': 'call', 'invoke': 'call', 'operation': 'call'}
 MAX_PROMPT_LENGTH = 4000
 
 
@@ -36,10 +44,15 @@ def too_similar(prompt: str, previous: str) -> bool:
         return True
     # The multiset overlap detects reordered copies while requiring enough words
     # and near-total overlap. It is not a semantic-equivalence test.
-    if min(len(first_tokens), len(second_tokens)) < NOVELTY_TOKEN_MINIMUM:
+    if min(len(first_tokens), len(second_tokens)) >= NOVELTY_TOKEN_MINIMUM:
+        overlap = sum((Counter(first_tokens) & Counter(second_tokens)).values())
+        if 2 * overlap / (len(first_tokens) + len(second_tokens)) >= NOVELTY_TOKEN_SIMILARITY:
+            return True
+    first_aliases = {NOVELTY_ALIASES.get(token, token) for token in first_tokens if token not in NOVELTY_ALIAS_STOPWORDS}
+    second_aliases = {NOVELTY_ALIASES.get(token, token) for token in second_tokens if token not in NOVELTY_ALIAS_STOPWORDS}
+    if min(len(first_aliases), len(second_aliases)) < NOVELTY_ALIAS_MINIMUM:
         return False
-    overlap = sum((Counter(first_tokens) & Counter(second_tokens)).values())
-    return 2 * overlap / (len(first_tokens) + len(second_tokens)) >= NOVELTY_TOKEN_SIMILARITY
+    return 2 * len(first_aliases & second_aliases) / (len(first_aliases) + len(second_aliases)) >= NOVELTY_ALIAS_SIMILARITY
 
 
 class PreparationValidationError(ValueError):
@@ -102,7 +115,7 @@ class GroundedAssessment:
                 ids = set(response.objective_ids)
                 if not ids <= set(data.scope.objective_ids) or len(ids) != len(response.objective_ids):
                     raise PreparationValidationError('Coverage gap is outside the assessment scope')
-                return self._result(request, PrepareResult, issue=Issue(code='target_ungrounded', reason=response.coverage_gap, affected_refs=response.objective_ids))
+                return self._result(request, PrepareResult, issue=Issue(code='target_ungrounded', reason='The available material does not support this assessment scope.', affected_refs=response.objective_ids))
             prepared = response.model_copy(update={'snapshot': response.snapshot.model_copy(update={'instruction_versions': (PREPARATION_VERSION,)})})
             snap = prepared.snapshot
             if (snap.attempt_id, snap.curriculum_version, snap.course_id, snap.scope, snap.policy) != (refs.attempt_id, refs.curriculum_version, refs.course_id, data.scope, data.policy):
@@ -118,12 +131,22 @@ class GroundedAssessment:
             fingerprints = [prompt_fingerprint(item.presentation.prompt) for item in snap.items]
             if len(set(fingerprints)) != len(fingerprints) or not snap.instruction_versions or any(not v.strip() for v in snap.instruction_versions):
                 raise PreparationValidationError('Repeated prompt or missing instruction version')
+            # The top-level presentation instructions and all public items are
+            # learner-visible. Screen every public text field against every key,
+            # including a key from a different item in this same presentation.
+            public_text = ' '.join((prepared.presentation.instructions, *(
+                part for item in prepared.presentation.items for part in
+                (item.id, item.prompt, item.format, item.instructions, *item.success_expectations)
+            )))
+            normalized_public = ' '.join(public_text.casefold().split())
+            for item in snap.items:
+                key = ' '.join(item.reference_solution.casefold().split())
+                if len(key) >= 12 and key in normalized_public:
+                    raise PreparationValidationError('Reference solution appeared in presentation')
             for item in snap.items:
                 public = item.presentation
                 if not public.id.strip() or not public.prompt.strip() or not item.reference_solution.strip() or not public.instructions.strip() or not public.format.strip() or public.id in data.exclusions.item_or_exercise_ids or prompt_fingerprint(public.prompt) in data.exclusions.prompt_fingerprints:
                     raise PreparationValidationError('Invalid or repeated item')
-                if len(' '.join(item.reference_solution.casefold().split())) >= 12 and ' '.join(item.reference_solution.casefold().split()) in ' '.join((' '.join((public.prompt, public.instructions, *public.success_expectations))).casefold().split()):
-                    raise PreparationValidationError('Reference solution appeared in presentation')
                 if not item.source_references or not item.permitted_excerpts:
                     raise PreparationValidationError('Missing grounding')
                 for criterion in item.criteria:
@@ -226,8 +249,9 @@ class GroundedAssessment:
                     selected = (item.presentation.success_expectations[index] for index in indexes)
                 else:
                     selected = iter(item.presentation.success_expectations)
-                expectations = '; '.join(selected)
-                parts.append(f'{objectives}, question {item.presentation.id}: {advice}' + (f' Revisit: {expectations}.' if expectations else ''))
+                expectations = [text.strip() for text in selected if text.strip()]
+                rendered = ' '.join(text if text.endswith(('.', '?', '!')) else text + '.' for text in expectations)
+                parts.append(f'{objectives}, question {item.presentation.id}: {advice}' + (f' Revisit: {rendered}' if rendered else ''))
             feedback = 'All assessed objectives were demonstrated.' if outcome == 'passed' else ' '.join(parts)
             result = Graded(scope=snap.scope, policy_version=snap.policy.version, outcome=outcome,
                 reason=f'Outcome under saved policy {snap.policy.version}: {outcome}.', judgments=tuple(judgments), objective_evidence=tuple(evidence), feedback=feedback)

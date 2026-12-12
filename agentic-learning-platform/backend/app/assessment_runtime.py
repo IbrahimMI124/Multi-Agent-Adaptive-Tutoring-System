@@ -54,7 +54,7 @@ def create_app():
     model = ChatCompletionsModel(os.environ['ASSESSMENT_BASE_URL'], os.environ['ASSESSMENT_MODEL'], os.environ['ASSESSMENT_API_KEY'], timeout)
     material_path = os.environ['ASSESSMENT_MATERIALS']
     review_path = os.getenv('ASSESSMENT_MATERIALS_REVIEW')
-    require_review = os.getenv('ASSESSMENT_REQUIRE_REVIEWED_MATERIALS', '0')
+    require_review = os.getenv('ASSESSMENT_REQUIRE_REVIEWED_MATERIALS', '1')
     if require_review not in ('0', '1'):
         raise ValueError('ASSESSMENT_REQUIRE_REVIEWED_MATERIALS must be 0 or 1')
     material_bytes = Path(material_path).read_bytes()
