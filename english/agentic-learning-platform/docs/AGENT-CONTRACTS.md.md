@@ -25,3 +25,5 @@ The local screen also applies a limited English alias overlap check. This may re
 Preparation and grading acceptance reject blank required public or explanatory fields and direct complete-key disclosure in learner-visible content. Tutor remediation is scoped to the active missed objective; older multi-objective sessions without scoped guidance use a generic fallback. Exact matching does not prove safety from fragments or paraphrases.
 
 For a question shared by objectives, scoped Tutor guidance uses mapped public expectations for the active objective, or omits them when the mapping is incomplete.
+
+For one outstanding objective, verified deterministic public feedback can be passed through unchanged when all unresolved judgments refer to that objective and no question is shared; otherwise the Tutor receives scoped guidance.

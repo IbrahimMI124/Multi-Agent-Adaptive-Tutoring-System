@@ -23,3 +23,5 @@ The prior prompts are limited to items and exercises associated with objectives 
 When objectives remain after completion, save objective-specific review guidance derived from each objective’s fixed evidence and public success expectations, alongside the original learner-facing feedback. Clear the saved mapping when the course completes.
 
 When a question covers several objectives, scoped review guidance uses only expectation indexes mapped to the active objective. If the mapping is incomplete, it omits that shared question’s expectations instead of guessing. A single-objective item can fall back to its public expectations.
+
+When exactly one objective remains, the Orchestrator reuses the original learner feedback only if no item is shared between objectives, every unresolved judgment belongs to that objective, and the feedback exactly matches the deterministic public-feedback renderer. Otherwise it uses the previously described scoped guidance. Multi-objective review continues to use scoped guidance.
