@@ -80,9 +80,22 @@ def valid_preparation(request: PrepareRequest, prepared: Prepared) -> bool:
         or snapshot.scope != scope or snapshot.policy != request.payload.policy
     ):
         return False
+    public_text = " ".join((prepared.presentation.instructions, *(
+        part for item in prepared.presentation.items for part in
+        (item.id, item.prompt, item.format, item.instructions, *item.success_expectations)
+    )))
+    normalized_public = " ".join(public_text.casefold().split())
+    if not prepared.presentation.instructions.strip() or any(
+        len(key) >= 12 and key in normalized_public
+        for key in (" ".join(item.reference_solution.casefold().split()) for item in snapshot.items)
+    ):
+        return False
     objectives = {o.id: o for o in request.payload.syllabus.objectives}
     exclusions = request.payload.exclusions
     return all(
+        all(value.strip() for value in (item.presentation.id, item.presentation.prompt,
+                                         item.presentation.instructions, item.presentation.format))
+        and
         item.presentation.id not in exclusions.item_or_exercise_ids
         and prompt_fingerprint(item.presentation.prompt) not in exclusions.prompt_fingerprints
         and bool(item.reference_solution.strip())
@@ -98,8 +111,16 @@ def valid_preparation(request: PrepareRequest, prepared: Prepared) -> bool:
 def valid_grade(attempt: Attempt, grade: Graded) -> bool:
     assert attempt.prepared is not None
     snapshot = attempt.prepared.snapshot
-    if grade.scope != attempt.scope or grade.policy_version != snapshot.policy.version:
+    if (grade.scope != attempt.scope or grade.policy_version != snapshot.policy.version
+            or not grade.reason.strip() or not grade.feedback.strip()):
         return False
+    # Reject direct full-key disclosure in learner-facing feedback and evidence. This cannot
+    # detect fragments or paraphrases and does not replace content review.
+    public_text = " ".join((grade.feedback + " " + " ".join(entry.basis for entry in grade.objective_evidence)).casefold().split())
+    for item in snapshot.items:
+        reference = " ".join(item.reference_solution.casefold().split())
+        if len(reference) >= 12 and reference in public_text:
+            return False
     criteria = {c.id: (i.presentation, c) for i in snapshot.items for c in i.criteria}
     judged = {j.criterion_id: j for j in grade.judgments}
     if len(judged) != len(grade.judgments) or judged.keys() != criteria.keys():
@@ -108,6 +129,8 @@ def valid_grade(attempt: Attempt, grade: Graded) -> bool:
     required = {objective_id: [] for objective_id in attempt.scope.objective_ids}
     for cid, (item, criterion) in criteria.items():
         judgment = judged[cid]
+        if not judgment.rationale.strip():
+            return False
         if (judgment.item_id, judgment.objective_id, judgment.answer_ref) != (item.id, criterion.objective_id, item.id):
             return False
         answer = answers[item.id]
@@ -135,7 +158,7 @@ def valid_grade(attempt: Attempt, grade: Graded) -> bool:
         else:
             status = "not_demonstrated"
         if (
-            entry.attempt_id != attempt.id or entry.status != status
+            not entry.basis.strip() or entry.attempt_id != attempt.id or entry.status != status
             or set(entry.criterion_refs) != {j.criterion_id for j in judgments}
             or entry.item_count != len(item_ids) or set(entry.formats) != expected_formats
         ):

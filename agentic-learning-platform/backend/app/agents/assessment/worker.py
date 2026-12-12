@@ -97,7 +97,10 @@ class GroundedAssessment:
                 source_ids = tuple(s.source_id for s in objective.sources)
                 if not source_ids:
                     return self._result(request, PrepareResult, issue=Issue(code='target_ungrounded', reason='Objective has no approved sources.', affected_refs=(objective.id,)))
-                found = self.library.lookup(MaterialQuery(subject_tags=(), topic=objective.statement, depth=objective.depth, source_ids=source_ids))
+                try:
+                    found = self.library.lookup(MaterialQuery(subject_tags=(), topic=objective.statement, depth=objective.depth, source_ids=source_ids))
+                except (TimeoutError, OSError):
+                    return self._result(request, PrepareResult, issue=Issue(code='grounding_unavailable', reason='Teaching material is unavailable.', retryable=True, affected_refs=(objective.id,)))
                 if found.status == 'unavailable':
                     return self._result(request, PrepareResult, issue=Issue(code='grounding_unavailable', reason='Teaching material is unavailable.', retryable=True, affected_refs=(objective.id,)))
                 approved = {s.source_id: s for s in objective.sources}
@@ -168,7 +171,7 @@ class GroundedAssessment:
         except TimeoutError:
             issue = Issue(code='grounding_unavailable', reason='Assessment preparation timed out.', retryable=True)
         except ModelUnavailable as exc:
-            issue = Issue(code='grounding_unavailable', reason=str(exc), retryable=exc.retryable)
+            issue = Issue(code='grounding_unavailable', reason='Assessment model is unavailable.', retryable=exc.retryable)
         except PreparationValidationError as exc:
             issue = Issue(code='invalid_output', reason=f'Assessment preparation was rejected: {exc}.', retryable=True)
         except (ValueError, KeyError, TypeError):
@@ -259,7 +262,7 @@ class GroundedAssessment:
         except TimeoutError:
             issue = Issue(code='grading_unavailable', reason='Assessment grading timed out.', retryable=True)
         except ModelUnavailable as exc:
-            issue = Issue(code='grading_unavailable', reason=str(exc), retryable=exc.retryable)
+            issue = Issue(code='grading_unavailable', reason='Assessment model is unavailable.', retryable=exc.retryable)
         except (ValueError, KeyError, TypeError):
             issue = Issue(code='invalid_output', reason='Assessment grading could not be validated.', retryable=True)
         return self._result(request, GradeResult, issue=issue)
