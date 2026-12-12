@@ -8,6 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api import learner_app
 from app.agents.planner.catalogue import MATERIALS
 from app.assessment_demo import DEMO_EXCERPTS
 from app.seed_curriculum import PROPOSAL
@@ -273,3 +274,28 @@ def test_missing_published_material_blocks_teaching_and_assessment(tmp_path, mon
         assert attempt["issue"]["affected_refs"] == ["abstraction"]
         assert not learner.get("/curricula/active").json()["courses"][1]["available"]
     assert model.calls["tutor"] == model.calls["assessment"] == []
+
+
+@pytest.mark.parametrize(("enabled", "expected_leases"), [
+    ((), [30]),
+    (("planner",), [30, 70]),
+    (("tutor",), [50]),
+    (("assessment",), [65]),
+    (("planner", "tutor", "assessment"), [65, 70]),
+])
+def test_worker_deadlines_preserve_standalone_and_combined_runtime(tmp_path, monkeypatch, enabled, expected_leases):
+    configure_workers(tmp_path, monkeypatch)
+    for role in ("planner", "tutor", "assessment"):
+        if role not in enabled:
+            monkeypatch.delenv(f"{role.upper()}_BASE_URL")
+
+    leases = []
+
+    class RecordingRepository(learner_app.CurriculumRepository):
+        def __init__(self, database, *, lease_seconds):
+            leases.append(lease_seconds)
+            super().__init__(database, lease_seconds=lease_seconds)
+
+    monkeypatch.setattr(learner_app, "CurriculumRepository", RecordingRepository)
+    create_app()
+    assert leases == expected_leases
