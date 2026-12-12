@@ -1,0 +1,3 @@
+# Public assessment feedback
+
+Given a frozen snapshot and its criterion judgments, build learner feedback using fixed outcome-specific guidance and only public success expectations. If every unresolved required criterion for an item has expectation indexes, use those mapped expectations; otherwise use the public expectations already shown for that item. A passing result receives a fixed success message. Private scoring rules, reference solutions and judgment rationales are not inserted. This renderer does not prove that model-generated public expectations are academically correct or free of paraphrased answer disclosure.

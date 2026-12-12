@@ -9,3 +9,5 @@ The tests led to stronger Orchestrator acceptance checks and safe worker error m
 The final Assessment suite passed 161 tests with one TestClient deprecation warning. Selected Assessment and Assessment-Orchestrator modules reported 91% combined statement-and-branch coverage. The disposable combined snapshot passed 176 tests, including 12 Tutor tests and three cross-branch scenarios, with the same warning. These coverage numbers and scripted outputs do not establish correctness or educational effectiveness.
 
 Two additional shared-item tests exposed cross-objective expectation leakage. The implementation now selects mapped expectations for the active objective and omits unmapped shared-item expectations. Whether a model-generated mapping is academically correct still requires review.
+
+For integrated workflow compatibility, the original learner feedback is reused for a single outstanding objective only when it matches the deterministic public renderer, all unresolved judgments concern that objective, and no item is shared. Shared items, unverified feedback and multi-objective cases retain scoped guidance.
