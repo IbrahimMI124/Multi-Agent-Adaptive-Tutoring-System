@@ -19,3 +19,5 @@ The novelty handoff includes earlier shown prompts for a conservative lexical co
 Raw earlier prompts are screened locally and are not sent to the generation model.
 
 Optional criterion mappings identify public expectation indexes, with unique in-range validation and backward-compatible absence. Feedback uses mapped public expectations for unresolved criteria, or all public expectations when any unresolved mapping is absent. Both answer and working must be blank for no-response. Local freshness also screens reordered-token overlap within the new batch and against history; semantic review remains necessary.
+
+The local screen also applies a limited English alias overlap check. This may reject different questions or miss semantic repeats and does not send prior text to the model.

@@ -21,3 +21,9 @@ A later disposable probe injected invalid output on the first grading call, then
 In the initial expanded real-model cases, both missing-reasoning and missing-removal trials matched twice each, while four working-only trials yielded three invalid outputs and a timeout. A synthetic diagnostic showed the model returning `working` instead of the required item ID for `answer_ref`. The updated instruction explicitly names the correct reference. This does not guarantee model compliance; the original failures are retained.
 
 A broader follow-up matched 22 of 24 provisional outcomes, including three blanks handled locally; the two remaining model calls timed out. After explicitly requiring item ID as the answer reference, four targeted working-only trials matched their provisional outcomes. Neither small run proves reliability or independently reviews the answer labels.
+
+The runtime now requires a material review record by default. Only synthetic development explicitly disables that requirement; an operator attestation is not proof that independent review occurred.
+
+A subsequent synthetic end-to-end run used the actual Assessment API and real model: a partial and a blank led to review, the API was restarted in explicit synthetic-development mode, verification passed, the next course unlocked, submission replay was identical, and an unauthenticated attempt read returned 401. Review was confirmed without a Tutor lesson. This single run does not establish grading accuracy, semantic freshness or educational effectiveness.
+
+The expanded provisional freshness set matched 8 of 11 labels: one additional paraphrase was missed and two examples labeled distinct were rejected. The alias rule was tuned on a sample case; this is not an independent assessment.

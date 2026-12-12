@@ -31,3 +31,9 @@ Additional cases check that mixed mapped and unmapped criteria fall back to all 
 A compatibility test restores a snapshot saved before criterion-to-expectation mappings existed and confirms its mappings default to empty.
 
 A reference-evaluation test confirms the report records the digest of the dataset it evaluated.
+
+Additional cases reject a direct key placed in top-level instructions or another question, and verify that a coverage-gap response does not expose untrusted model text.
+
+A test checks that the runtime now rejects startup without a review record by default.
+
+The suite tests a limited local alias paraphrase and an unrelated task.

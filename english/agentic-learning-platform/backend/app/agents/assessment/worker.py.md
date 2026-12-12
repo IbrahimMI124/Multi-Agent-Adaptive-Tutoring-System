@@ -34,3 +34,9 @@ The grading instruction explicitly says that working-only responses are nonblank
 Each model judgment must return the saved item ID as `answer_ref`, even when the learner wrote only in working. The instruction now states this explicitly; a mismatched reference is rejected.
 
 Newly prepared snapshots record preparation instruction version `grounded-assessment-preparation-v2` after the prompt change. Existing snapshots keep their original saved versions.
+
+Before accepting a presentation, compare each sufficiently long complete reference solution with all public item text and top-level instructions, including text of other items. This only detects direct disclosure, not paraphrases or fragments. Return a fixed safe message for a model-reported coverage gap, preserving only validated objective IDs; do not show arbitrary model text.
+
+Feedback normalizes the punctuation of public expectations so a sentence already ending in punctuation does not receive an extra full stop.
+
+A limited English alias set also compares unique normalized concept words locally. It requires at least four concept words on each side and 0.88 overlap. This was tuned using one synthetic example and can miss paraphrases or reject distinct tasks; prior prompts remain local and no semantic guarantee is made.
