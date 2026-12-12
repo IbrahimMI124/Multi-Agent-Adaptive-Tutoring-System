@@ -15,3 +15,5 @@ The 0.90 normalized character similarity threshold and 4,000-character per-promp
 The reordered-token threshold of 0.95 for at least eight tokens is a local engineering rule, not a validated semantic-freshness measure. Public criterion mappings aim to focus feedback on unresolved criteria without disclosing the key or diagnosing an unsupported misconception; course review and educational evaluation remain necessary.
 
 The local English alias threshold of 0.88 and four-token minimum are engineering choices. On eleven selected, independently unreviewed examples, the screen matched eight, missed one paraphrase and rejected two prompts labeled distinct. One alias rule was tuned on the sample; this is not a validated evaluation or a production error rate.
+
+Tutor remediation uses only the active objective’s fixed evidence and public expectations. These software tests verify the handoff, not educational effectiveness; the guidance wording is a local implementation choice.

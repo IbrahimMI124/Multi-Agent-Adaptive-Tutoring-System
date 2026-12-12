@@ -19,3 +19,7 @@ A replay of preparation for a superseded open attempt returns its current termin
 When preparing an assessment, the Orchestrator sends previously presented assessment and Tutor exercise prompts as well as their IDs and fingerprints. It does not send learner answers for novelty checking.
 
 The prior prompts are limited to items and exercises associated with objectives in the new attempt’s scope.
+
+When objectives remain after completion, save objective-specific review guidance derived from each objective’s fixed evidence and public success expectations, alongside the original learner-facing feedback. Clear the saved mapping when the course completes.
+
+When a question covers several objectives, scoped review guidance uses only expectation indexes mapped to the active objective. If the mapping is incomplete, it omits that shared question’s expectations instead of guessing. A single-objective item can fall back to its public expectations.

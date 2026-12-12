@@ -7,3 +7,5 @@ Grade only the frozen submission under its saved rubric and policy. Return crite
 For rubric grading, required reasoning can appear in the answer or in separate working. If a deterministic check cannot evaluate reasoning in the answer, it requires separate working.
 
 Criteria can map to public expectations for focused feedback; invalid indexes are rejected and old snapshots fall back to all public expectations. An item is blank only if answer and working are both blank. Reordered-token and character similarity screens do not establish semantic freshness.
+
+The Orchestrator rejects blank public preparation fields, blank grade explanations or feedback, and direct complete reference-solution disclosure in public presentation, feedback or evidence. Exact checks do not guarantee safety from fragments or paraphrases.

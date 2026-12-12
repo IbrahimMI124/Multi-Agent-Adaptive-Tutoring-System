@@ -40,3 +40,5 @@ Before accepting a presentation, compare each sufficiently long complete referen
 Feedback normalizes the punctuation of public expectations so a sentence already ending in punctuation does not receive an extra full stop.
 
 A limited English alias set also compares unique normalized concept words locally. It requires at least four concept words on each side and 0.88 overlap. This was tuned using one synthetic example and can miss paraphrases or reject distinct tasks; prior prompts remain local and no semantic guarantee is made.
+
+Teaching-library timeouts and operating-system I/O errors produce a retryable grounding issue without exposing the exception. A model-unavailable issue preserves retryability but does not expose model exception text.

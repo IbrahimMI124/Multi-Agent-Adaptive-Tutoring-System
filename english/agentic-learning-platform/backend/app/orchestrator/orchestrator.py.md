@@ -16,3 +16,5 @@ After validating and appending the teaching report, examine the advisory and app
 Use current registered instructions for a new turn when a saved strategy version is older. A retry keeps its already frozen request. Persist upgrades when accepting the new turn. Attach the validated exercise reference to observations from an actual exercise answer and preserve the evidence references used to select a new strategy.
 
 Track presented exercise IDs and normalized prompts, and preserve the unanswered exercise and its assistance history. A new exercise can be fresh only when its prompt is unused for that objective, and it must have a new ID. An offer to move on becomes a saved suggestion only after accepted independent, demonstrated work on that same fresh exercise with no recorded aid. The suggestion leaves the objective in place.
+
+For a review turn, send the Tutor only the active missed objective and its saved objective-specific public guidance. For older sessions with no guidance map, use the original feedback for a single missed objective and a generic fallback for multiple missed objectives.

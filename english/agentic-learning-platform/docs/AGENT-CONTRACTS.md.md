@@ -21,3 +21,7 @@ Raw earlier prompts are screened locally and are not sent to the generation mode
 Optional criterion mappings identify public expectation indexes, with unique in-range validation and backward-compatible absence. Feedback uses mapped public expectations for unresolved criteria, or all public expectations when any unresolved mapping is absent. Both answer and working must be blank for no-response. Local freshness also screens reordered-token overlap within the new batch and against history; semantic review remains necessary.
 
 The local screen also applies a limited English alias overlap check. This may reject different questions or miss semantic repeats and does not send prior text to the model.
+
+Preparation and grading acceptance reject blank required public or explanatory fields and direct complete-key disclosure in learner-visible content. Tutor remediation is scoped to the active missed objective; older multi-objective sessions without scoped guidance use a generic fallback. Exact matching does not prove safety from fragments or paraphrases.
+
+For a question shared by objectives, scoped Tutor guidance uses mapped public expectations for the active objective, or omits them when the mapping is incomplete.

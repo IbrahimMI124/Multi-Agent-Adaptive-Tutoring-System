@@ -11,3 +11,5 @@ An issue report requires an item ID and nonblank reason. Its receipt identifies 
 Require each judgment’s answer reference to equal the criterion's associated item ID within the frozen submission, including for a blank. Reject evidence pointing at a different response.
 
 The validation of no-response judgments uses both answer and working: either field containing text means the item is not blank.
+
+Preparation acceptance rejects blank public item fields and direct complete reference-solution disclosure. Grade acceptance requires nonblank reason, feedback, judgment rationales and evidence bases; it also rejects a directly copied complete reference solution in learner-visible feedback or evidence. This exact-text check cannot detect partial or paraphrased disclosure.
