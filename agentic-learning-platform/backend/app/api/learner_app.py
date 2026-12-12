@@ -221,12 +221,12 @@ def public_study(state: TeachingSession, history: StudyHistory) -> StudyView:
 
 def create_learner_app(
     database: OrchestratorDatabase, accounts: Mapping[str, str], planner: Planner, tutor: Tutor,
-    assessment_engine: AssessmentEngine,
+    assessment_engine: AssessmentEngine, *, worker_lease_seconds: float = 30,
 ) -> FastAPI:
     app = FastAPI(title="Adaptive Tutoring learner API")
     sessions = LearnerSessions(database, accounts)
     app.include_router(sessions.router())
-    operations = CurriculumRepository(database)
+    operations = CurriculumRepository(database, lease_seconds=worker_lease_seconds)
     curriculum = CurriculumWorkflow(operations, planner)
     store = StudyRepository(operations)
     study = CourseStudy(store, planner)

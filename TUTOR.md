@@ -155,3 +155,30 @@ An unsuccessful call returns a **teaching issue** with the originating reference
 9. Following an assessment that identifies weak objectives, the Tutor can deliver targeted remediation using the updated context and supplied feedback, allowing the Orchestrator to arrange a fresh assessment or targeted check.
 10. The Tutor never writes directly to the main database, changes the curriculum, grades formal assessments, or makes course progression decisions.
 11. Missing inputs, insufficient approved material, and interrupted calls produce actionable recovery results without fabricated content, observations, or completion claims.
+
+## First model-backed implementation
+
+[GroundedTutor](agentic-learning-platform/backend/app/agents/tutor/worker.py) implements the existing `teach_turn` contract with a structured model and the Teaching Library read interface. The worker passes the current objective, strategy instructions, scoped dialogue and evidence, and applicable learner-facing remediation feedback to the model. Library queries contain objective material and source IDs. The worker resolves citations to the published source metadata, derives assistance from the submitted exercise's saved history, and assigns new exercise IDs from their originating turns.
+
+The worker asks for a short excerpt of the current learner input to support each observation. For a demonstrated response after a hint or worked example, it requires a new unaided task. The Orchestrator checks the task against saved prompt history and waits for learner confirmation before advancing. These checks implement the [scaffolding and independent-practice rules](agentic-learning-platform/docs/PEDAGOGY-AND-ASSESSMENT.md#how-the-orchestrator-directs-teaching). A matching excerpt and source ID establish provenance. Reviewers still need to check whether the excerpt supports the observation, the source supports the explanation, and the next task tests meaningfully new work.
+
+The initial runtime uses a local approved-material file. It requires a permitted excerpt whose source metadata matches a published objective reference. Additional library material can be used once its reference is part of the published objective. Insufficient material produces a scoped teaching issue. A temporary library or model outage can be retried with the original turn request.
+
+### Run against a configured model
+
+From `agentic-learning-platform`, install `backend/requirements-dev.txt`. Set the environment variables below, then start the authenticated learner API.
+
+| Variable | Required value |
+| --- | --- |
+| `LEARNER_DB` | Path to the SQLite learner database |
+| `LEARNER_ACCOUNTS` | Path to the local JSON seed account mapping |
+| `TUTOR_BASE_URL` | Base URL of a Chat Completions-compatible endpoint, including its API prefix |
+| `TUTOR_MODEL` and `TUTOR_API_KEY` | Configured model name and endpoint key |
+| `TUTOR_MATERIALS` | Path to JSON mapping each exact published objective statement to a list of [Material records](agentic-learning-platform/backend/app/services/knowledge_service.py). Each record supplies the published `source` and a nonblank `permitted_excerpt`. Use material approved for the objective by the Teaching Library maintainer. |
+| `TUTOR_TIMEOUT_SECONDS` and `TUTOR_REASONING_EFFORT` | Optional endpoint settings. The timeout defaults to 150 seconds. |
+
+```bash
+PYTHONPATH=backend python -m uvicorn app.tutor_runtime:create_app --factory --host 127.0.0.1 --port 8003
+```
+
+This runtime uses the seeded Planner and Assessment adapters. Sign in and publish the seeded curriculum through the [learner API](agentic-learning-platform/docs/WORKFLOWS.md#api-actions), open Interface Contracts, and start a teaching turn. The [grounded Tutor tests](agentic-learning-platform/tests/test_grounded_tutor.py) exercise this API with scripted model replies for timeout recovery, saved exercise resume, and the transition from hinted to independent practice. Run them with `PYTHONPATH=backend python -m pytest -q tests/test_grounded_tutor.py`.

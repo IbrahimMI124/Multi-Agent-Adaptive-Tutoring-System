@@ -16,6 +16,7 @@ The component tests use synthetic inputs and deterministic substitutes. After de
 | --- | --- | --- |
 | Planner | [Planner interface and request types](../backend/app/agents/planner/agent.py) | `test_planner.py` |
 | Tutor | [Tutor interface and request types](../backend/app/agents/tutor/agent.py) | `test_tutor.py` |
+| Model-backed Tutor | [Grounded Tutor worker](../backend/app/agents/tutor/worker.py) and [runtime setup](../../TUTOR.md#run-against-a-configured-model) | `test_grounded_tutor.py` |
 | Assessment | [Assessment interface and request types](../backend/app/agents/assessment/agent.py) | `test_assessment.py` |
 | Learner Context | [Context projections and updates](../backend/app/agents/learning_context/agent.py) | `test_learning_context.py` |
 | Orchestrator, tutoring | [Teaching turn and repository boundary](../backend/app/orchestrator/orchestrator.py) | `test_orchestrator.py` |

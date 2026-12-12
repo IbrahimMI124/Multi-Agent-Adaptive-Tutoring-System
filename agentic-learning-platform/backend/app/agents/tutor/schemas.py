@@ -7,6 +7,11 @@ from ...contracts.events import Assistance
 from ...contracts.models import Objective, SourceReference, StudyRecommendation
 from ..learning_context.schemas import TutorContext
 
+PracticeHelp = Literal["hinted", "worked_example"]
+NextTutorAction = Literal[
+    "continue", "practice", "review", "reconsider_strategy", "offer_assessment", "offer_next_objective",
+]
+
 
 class Strategy(Contract):
     id: str
@@ -18,7 +23,7 @@ class Exercise(Contract):
     id: str
     objective_id: str
     prompt: str
-    assistance_history: tuple[Literal["hinted", "worked_example"], ...] = ()
+    assistance_history: tuple[PracticeHelp, ...] = ()
 
 
 class LearnerInput(Contract):
@@ -63,7 +68,7 @@ class Observation(Contract):
 
 
 class AdvisoryAction(Contract):
-    action: Literal["continue", "practice", "review", "reconsider_strategy", "offer_assessment", "offer_next_objective"]
+    action: NextTutorAction
     objective_ids: tuple[str, ...] = Field(min_length=1)
     reason: str
     strategy_id: str | None = None
