@@ -3,8 +3,9 @@
 import pytest
 
 from app.agents.assessment.worker import GroundedAssessment
+from app.agents.assessment.schemas import Answer, GradeInput, GradeRequest
 from app.services.knowledge_service import Material, MaterialResult
-from app.orchestrator.assessment_state import valid_preparation
+from app.orchestrator.assessment_state import Attempt, valid_grade, valid_preparation
 
 from .test_grounded_assessment import Library, Model, requests
 
@@ -33,6 +34,60 @@ def test_objective_reasoning_coverage_accepts_required_factual_criteria(reasonin
     else:
         assert result.issue is not None and result.issue.code == "invalid_output" and result.issue.retryable
         assert not valid_preparation(request, candidate)
+
+
+def test_legacy_explanatory_depth_still_requires_reasoning():
+    request, prepared = requests()
+    first, second = prepared.snapshot.items
+    first_objective, second_objective = request.payload.syllabus.objectives
+    legacy = second_objective.model_copy(update={
+        "demonstration": second_objective.demonstration.model_copy(update={"reasoning_required": False}),
+    })
+    course = request.payload.syllabus.model_copy(update={"objectives": (first_objective, legacy)})
+    request = request.model_copy(update={"payload": request.payload.model_copy(update={"syllabus": course})})
+    (criterion,) = second.criteria
+    candidate = with_items(prepared, first, second.model_copy(update={
+        "criteria": (criterion.model_copy(update={"reasoning_required": False}),),
+    }))
+    result = GroundedAssessment(Model(candidate), Library()).prepare_assessment(request)
+    assert result.issue is not None and result.issue.affected_refs == ("abstraction",)
+    assert not valid_preparation(request, candidate)
+    assert valid_preparation(request, prepared)
+
+
+def test_deterministic_criterion_cannot_award_reasoning_credit():
+    request, prepared = requests()
+    first, second = prepared.snapshot.items
+    criterion = first.criteria[0].model_copy(update={
+        "method": "deterministic", "scoring_rules": ("accepted: correct result",),
+    })
+    legacy = with_items(prepared, first.model_copy(update={"criteria": (criterion,)}), second)
+    model = Model(legacy)
+    worker = GroundedAssessment(model, Library())
+    preparation = worker.prepare_assessment(request)
+    assert preparation.issue is not None and preparation.issue.retryable
+    assert not valid_preparation(request, legacy)
+
+    answers = (
+        Answer(item_id=first.presentation.id, text="correct result", working="I guessed."),
+        Answer(item_id=second.presentation.id, text="The guarantee stays because the contract specifies the observable result."),
+    )
+    grade = worker.grade_submission(GradeRequest(
+        request_id="grade", action="grade_submission", references=request.references,
+        payload=GradeInput(snapshot=legacy.snapshot, answers=answers),
+    )).output
+    saved = Attempt(
+        id="attempt", session_id="session", curriculum_version=1, course_id=request.references.course_id,
+        scope=legacy.snapshot.scope, status="grading", prepared=legacy, answers=answers,
+    )
+    assert grade is not None and grade.outcome == "not_passed" and valid_grade(saved, grade)
+    assert grade.objective_evidence[0].status == "partial"
+    forged = grade.model_copy(update={
+        "outcome": "passed",
+        "judgments": tuple(j.model_copy(update={"outcome": "met"}) for j in grade.judgments),
+        "objective_evidence": tuple(e.model_copy(update={"status": "demonstrated"}) for e in grade.objective_evidence),
+    })
+    assert not valid_grade(saved, forged)
 
 
 @pytest.mark.parametrize("grounding", ["complete", "missing_reference", "missing_excerpt", "uncited_excerpt", "unrelated_source"])

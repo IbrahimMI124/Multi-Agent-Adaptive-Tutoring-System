@@ -51,6 +51,7 @@ A Linear Algebra syllabus can sequence matrix operations and vector spaces, then
 ## 8. Decision Rules
 
 - Use academic judgment to assemble the course DAG and syllabus sequence from the goal and sources. Verify the structural constraints in the application.
+- Record required reasoning in the demonstration for every objective at explanation, application, or analysis depth. Publication and replanning check that the syllabus records this requirement.
 - Cite the sources and reason for required courses, topics, and dependencies. Identify a prerequisite inferred from downstream work as an inference.
 - Keep prerequisites tied to the selected route. Preview alternatives before publication. Each published required course links to an eventual milestone or a prerequisite leading to one.
 - Recommend skipping instruction by objective when familiarity supports it. Course completion and unlock follow [Assessment policy v1](agentic-learning-platform/docs/REQUIREMENTS.md#assessment-policy-v1).

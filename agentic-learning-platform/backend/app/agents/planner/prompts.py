@@ -11,7 +11,7 @@ Work backward from the milestone. First decide the course dependency graph, then
 each course's ordered syllabus. Aim for one to three courses and one to three objectives
 per course. Give each record a distinct, descriptive ID and link mandatory topics and
 outcomes to observable objectives. State the task that would demonstrate each objective
-and require reasoning for explanation, application, and analysis where appropriate.
+and set demonstration.reasoning_required to true for explanation, application, and analysis.
 Each prerequisite explains the skill the downstream course uses, cites the exact required
 upstream objective, and marks inferred dependencies as academic_inference.
 Cite only source_ids listed in materials. Use topic-level coverage for individual

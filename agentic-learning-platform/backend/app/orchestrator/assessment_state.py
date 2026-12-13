@@ -5,8 +5,8 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from ..agents.assessment.schemas import (
-    Answer, Graded, Policy, PrepareRequest, Prepared, Purpose, Scope, missing_required_reasoning,
-    prompt_fingerprint,
+    Answer, Graded, Policy, PrepareRequest, Prepared, Purpose, Scope, has_deterministic_reasoning,
+    missing_required_reasoning, prompt_fingerprint,
 )
 from ..contracts.common import Contract, Issue
 
@@ -91,7 +91,7 @@ def valid_preparation(request: PrepareRequest, prepared: Prepared) -> bool:
         for key in (" ".join(item.reference_solution.casefold().split()) for item in snapshot.items)
     ):
         return False
-    if missing_required_reasoning(request.payload.syllabus, snapshot):
+    if missing_required_reasoning(request.payload.syllabus, snapshot) or has_deterministic_reasoning(snapshot):
         return False
     exclusions = request.payload.exclusions
     return all(
@@ -133,7 +133,11 @@ def valid_grade(attempt: Attempt, grade: Graded) -> bool:
         answer = answers[item.id]
         if (judgment.outcome == "no_response") != (not answer.text.strip() and not answer.working.strip()):
             return False
-        if criterion.method != "rubric" and criterion.reasoning_required and not answer.working.strip() and judgment.outcome == "met":
+        if (
+            criterion.reasoning_required and judgment.outcome == "met"
+            and (criterion.method == "deterministic"
+                 or (criterion.method != "rubric" and not answer.working.strip()))
+        ):
             return False
         if criterion.required:
             required[criterion.objective_id].append(judgment)

@@ -66,11 +66,13 @@ def test_timeout_and_repeated_prompt_return_safe_issues():
 
 def test_deterministic_scoring_uses_only_saved_rules():
     request, prepared = requests(); item = prepared.snapshot.items[0]
-    criterion = item.criteria[0].model_copy(update={'method': 'deterministic', 'scoring_rules': ('accepted: correct answer',)})
+    criterion = item.criteria[0].model_copy(update={
+        'method': 'deterministic', 'reasoning_required': False, 'scoring_rules': ('accepted: correct answer',),
+    })
     first = item.model_copy(update={'criteria': (criterion,)})
     second = prepared.snapshot.items[1]
     snap = prepared.snapshot.model_copy(update={'items': (first, second)})
-    answers = (Answer(item_id=first.presentation.id, text='  CORRECT   ANSWER ', working='explanation'), Answer(item_id=second.presentation.id, text=''))
+    answers = (Answer(item_id=first.presentation.id, text='  CORRECT   ANSWER '), Answer(item_id=second.presentation.id, text=''))
     model = Model(prepared)
     result = GroundedAssessment(model, Library()).grade_submission(GradeRequest(request_id='grade', action='grade_submission', references=request.references, payload=GradeInput(snapshot=snap, answers=answers)))
     assert result.output is not None and {j.outcome for j in result.output.judgments} == {'met', 'no_response'}

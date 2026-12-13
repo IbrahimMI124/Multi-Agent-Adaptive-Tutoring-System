@@ -49,6 +49,10 @@ class Objective(Contract):
     demonstration: Demonstration
     sources: tuple[SourceReference, ...] = ()
 
+    @property
+    def requires_reasoning(self) -> bool:
+        return self.demonstration.reasoning_required or self.depth in ("explain", "apply", "analyze")
+
 
 class Course(Contract):
     id: str
@@ -132,6 +136,13 @@ class CurriculumProposal(Contract):
         except CycleError as exc:
             raise ValueError("Prerequisite graph must be acyclic") from exc
         return self
+
+    def check_demonstration_requirements(self) -> None:
+        if any(
+            objective.requires_reasoning and not objective.demonstration.reasoning_required
+            for course in self.courses for objective in course.objectives
+        ):
+            raise ValueError("Explanatory, applied, and analytical objectives must require reasoning")
 
 
 class PublishedCurriculum(Contract):

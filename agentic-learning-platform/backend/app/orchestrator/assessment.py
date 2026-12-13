@@ -8,7 +8,7 @@ from ..agents.assessment.agent import AssessmentEngine
 from ..agents.assessment.feedback import render_public_feedback
 from ..agents.assessment.schemas import (
     Answer, Exclusions, GradeInput, GradeRequest, GradeResult, Graded, PrepareInput, PrepareRequest, PrepareResult, Scope,
-    prompt_fingerprint,
+    missing_required_reasoning, prompt_fingerprint,
 )
 from ..agents.learning_context.agent import append_evidence
 from ..agents.planner.agent import Planner
@@ -195,17 +195,27 @@ class AssessmentWorkflow:
         attempt_id = request.references.attempt_id
         assert attempt_id is not None
         attempt = self.repository.get(learner_id, attempt_id)
-        try:
-            report = GradeResult.model_validate_json(self.engine.grade_submission(request).model_dump_json())
-            if not report.matches(request) or (report.output is not None and not valid_grade(attempt, report.output)):
-                raise ValueError("Grade did not match the saved submission or policy")
-            result, issue = report.output, report.issue
-        except TimeoutError:
+        curriculum = self.operations.get(learner_id, attempt.curriculum_version)
+        syllabus = next(course for course in curriculum.proposal.courses if course.id == attempt.course_id)
+        missing = missing_required_reasoning(syllabus, request.payload.snapshot)
+        if missing:
             result = None
-            issue = Issue(code="unavailable", reason="Grading timed out; retry this submission", retryable=True)
-        except (AttributeError, ValueError):
-            result = None
-            issue = Issue(code="invalid_output", reason="Assessment grading returned an invalid report")
+            issue = Issue(
+                code="snapshot_invalid", reason="The saved assessment omitted required reasoning. Start a new attempt.",
+                affected_refs=missing,
+            )
+        else:
+            try:
+                report = GradeResult.model_validate_json(self.engine.grade_submission(request).model_dump_json())
+                if not report.matches(request) or (report.output is not None and not valid_grade(attempt, report.output)):
+                    raise ValueError("Grade did not match the saved submission or policy")
+                result, issue = report.output, report.issue
+            except TimeoutError:
+                result = None
+                issue = Issue(code="unavailable", reason="Grading timed out; retry this submission", retryable=True)
+            except (AttributeError, ValueError):
+                result = None
+                issue = Issue(code="invalid_output", reason="Assessment grading returned an invalid report")
 
         evidence = self._grade_evidence(attempt, result) if result is not None else ()
         review = self._recommend_review(learner_id, claim.request_id, attempt, evidence)

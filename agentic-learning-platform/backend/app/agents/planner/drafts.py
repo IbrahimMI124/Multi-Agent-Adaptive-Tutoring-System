@@ -95,6 +95,7 @@ def resolve_route(
         "goal": goal, "direction": direction, "milestones": draft.milestones, "courses": courses,
         "prerequisites": [resolve(edge) for edge in draft.prerequisites],
     })
+    proposal.check_demonstration_requirements()
     pairs = {(edge.upstream_course_id, edge.downstream_course_id) for edge in proposal.prerequisites}
     if len(pairs) != len(proposal.prerequisites):
         raise ValueError("Planner draft repeats a prerequisite edge")
