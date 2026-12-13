@@ -90,6 +90,31 @@ def test_deterministic_criterion_cannot_award_reasoning_credit():
     assert not valid_grade(saved, forged)
 
 
+def test_required_reasoning_is_visible_in_presentation_and_snapshot():
+    request, prepared = requests()
+    first, second = prepared.snapshot.items
+    public = second.presentation.model_copy(update={
+        "reasoning_required": False, "instructions": "State the documented result.",
+    })
+    hidden = with_items(prepared, first, second.model_copy(update={"presentation": public}))
+    assert not valid_preparation(request, hidden)
+
+    result = GroundedAssessment(Model(hidden), Library()).prepare_assessment(request)
+    assert result.output is not None and valid_preparation(request, result.output)
+    item = result.output.presentation.items[1]
+    assert item.reasoning_required and item.instructions == "State the documented result.\nExplain your reasoning."
+    assert result.output.snapshot.items[1].presentation == item
+
+
+def test_blank_assessment_instructions_return_retryable_issue():
+    request, prepared = requests()
+    draft = prepared.model_copy(update={
+        "presentation": prepared.presentation.model_copy(update={"instructions": " "}),
+    })
+    result = GroundedAssessment(Model(draft), Library()).prepare_assessment(request)
+    assert result.output is None and result.issue.code == "invalid_output" and result.issue.retryable
+
+
 @pytest.mark.parametrize("grounding", ["complete", "missing_reference", "missing_excerpt", "uncited_excerpt", "unrelated_source"])
 def test_shared_item_checks_sources_for_each_objective(grounding):
     request, prepared = requests()

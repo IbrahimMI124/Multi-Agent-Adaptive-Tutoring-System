@@ -137,10 +137,15 @@ class AssessmentWorkflow:
         assert attempt_id is not None
         try:
             report = PrepareResult.model_validate_json(self.engine.prepare_assessment(request).model_dump_json())
-            if not report.matches(request) or (report.output is not None and not valid_preparation(request, report.output)):
+            if not report.matches(request):
                 raise ValueError("Preparation did not match the saved request")
-            issue = report.issue
-            prepared = report.output
+            issue, prepared = report.issue, report.output
+            if prepared is not None and not valid_preparation(request, prepared):
+                issue = Issue(
+                    code="invalid_output", reason="Assessment preparation returned an invalid draft. Retry this attempt.",
+                    retryable=True,
+                )
+                prepared = None
         except TimeoutError:
             issue = Issue(code="unavailable", reason="Assessment preparation timed out; retry this request", retryable=True)
             prepared = None

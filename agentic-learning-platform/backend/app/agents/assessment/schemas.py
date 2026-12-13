@@ -99,6 +99,10 @@ class PrivateItem(Contract):
     source_references: tuple[SourceReference, ...] = ()
     permitted_excerpts: tuple[str, ...] = ()
 
+    @property
+    def requires_visible_reasoning(self) -> bool:
+        return any(criterion.required and criterion.reasoning_required for criterion in self.criteria)
+
 
 class GradingSnapshot(Contract):
     attempt_id: str

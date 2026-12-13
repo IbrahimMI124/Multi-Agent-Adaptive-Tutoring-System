@@ -38,7 +38,7 @@ The demo uses seeded accounts. POST /auth/session signs in and creates an expiri
 
 | State | Allowed transitions |
 | --- | --- |
-| `preparing` | Allocate the attempt before calling the Assessment Engine. Accept the first valid prepared result and transition to `open`. A temporary failure is retryable under the same ID. A permanent issue becomes `failed`. A superseded or explicitly abandoned unsubmitted attempt becomes `abandoned`. |
+| `preparing` | Allocate the attempt before calling the Assessment Engine. Accept the first valid prepared result and transition to `open`. A temporary failure or a rejected generated draft for the matching request is retryable under the same ID. A permanent issue becomes `failed`. A superseded or explicitly abandoned unsubmitted attempt becomes `abandoned`. |
 | `open` | Return the same saved presentation on resume. Freeze a final submission and transition to `grading`. Move to `abandoned` on explicit abandonment or when a replan supersedes the attempt’s curriculum. |
 | `grading` | Retry from the saved snapshot and submission on temporary failure. Accept the first valid graded result and transition to `graded`. An irrecoverable issue becomes `failed` with a recovery reason. |
 | `graded` | Show grading feedback. A completed but inconclusive outcome uses this state and may lead to a new verification attempt. |

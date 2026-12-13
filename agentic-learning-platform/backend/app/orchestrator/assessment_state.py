@@ -99,6 +99,7 @@ def valid_preparation(request: PrepareRequest, prepared: Prepared) -> bool:
                                          item.presentation.instructions, item.presentation.format))
         and
         item.presentation.id not in exclusions.item_or_exercise_ids
+        and (item.presentation.reasoning_required or not item.requires_visible_reasoning)
         and prompt_fingerprint(item.presentation.prompt) not in exclusions.prompt_fingerprints
         and bool(item.reference_solution.strip())
         for item in snapshot.items

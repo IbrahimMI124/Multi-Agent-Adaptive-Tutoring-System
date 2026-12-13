@@ -22,7 +22,8 @@ PREPARE = (
     "demonstration requirement. For each objective that requires reasoning, include at least one criterion "
     "for that objective with required=true and reasoning_required=true. A depth of explain, apply, or "
     "analyze requires reasoning even if an older objective's flag is false. Ask for that reasoning in the public "
-    "item. Required criteria that only check facts may use reasoning_required=false. Prefer items dedicated "
+    "item and set the public item's reasoning_required flag to true. Required criteria that only check facts "
+    "may use reasoning_required=false. Prefer items dedicated "
     "to one objective. A shared item may cite sources from several objectives it assesses. For every "
     "objective the item assesses, cite at least one supplied source and its exact permitted excerpt. Return "
     "a private snapshot with exact references and policy, unique item and criterion IDs, usable scoring "
@@ -78,6 +79,18 @@ class PreparationValidationError(ValueError):
     """A safe, non-sensitive reason a generated draft cannot be accepted."""
 
 
+def _show_required_reasoning(item: PrivateItem) -> PrivateItem:
+    public = item.presentation
+    instructions = public.instructions.strip()
+    if not item.requires_visible_reasoning or public.reasoning_required or not instructions:
+        return item
+    if "explain your reasoning" not in instructions.casefold():
+        instructions = f"{instructions}\nExplain your reasoning."
+    return item.model_copy(update={"presentation": public.model_copy(update={
+        "reasoning_required": True, "instructions": instructions,
+    })})
+
+
 def _check_item_grounding(item: PrivateItem, materials: dict[str, list[Material]]) -> None:
     if not item.source_references or not item.permitted_excerpts:
         raise PreparationValidationError('Missing grounding')
@@ -103,7 +116,7 @@ class CoverageGap(Contract):
 
 
 PreparationAnswer = TypeAdapter(Prepared | CoverageGap)
-PREPARATION_VERSION = 'grounded-assessment-preparation-v3'
+PREPARATION_VERSION = 'grounded-assessment-preparation-v4'
 
 
 class Judgments(Contract):
@@ -157,8 +170,16 @@ class GroundedAssessment:
                 if not ids <= set(data.scope.objective_ids) or len(ids) != len(response.objective_ids):
                     raise PreparationValidationError('Coverage gap is outside the assessment scope')
                 return self._result(request, PrepareResult, issue=Issue(code='target_ungrounded', reason='The available material does not support this assessment scope.', affected_refs=response.objective_ids))
-            prepared = response.model_copy(update={'snapshot': response.snapshot.model_copy(update={'instruction_versions': (PREPARATION_VERSION,)})})
-            snap = prepared.snapshot
+            if not response.presentation.instructions.strip():
+                raise PreparationValidationError('Missing assessment instructions')
+            items = tuple(_show_required_reasoning(item) for item in response.snapshot.items)
+            snap = response.snapshot.model_copy(update={'items': items, 'instruction_versions': (PREPARATION_VERSION,)})
+            prepared = Prepared(
+                snapshot=snap,
+                presentation=response.presentation.model_copy(update={
+                    'items': tuple(item.presentation for item in items),
+                }),
+            )
             if (snap.attempt_id, snap.curriculum_version, snap.course_id, snap.scope, snap.policy) != (refs.attempt_id, refs.curriculum_version, refs.course_id, data.scope, data.policy):
                 raise PreparationValidationError('Snapshot references or policy differ')
             if has_deterministic_reasoning(snap):
