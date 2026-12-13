@@ -31,7 +31,7 @@ def test_preparation_and_grading_match_orchestrator_contract():
     request, prepared = requests(); model = Model(prepared); worker = GroundedAssessment(model, Library())
     result = worker.prepare_assessment(request)
     assert result.output and valid_preparation(request, result.output)
-    assert result.output.snapshot.instruction_versions == ('grounded-assessment-preparation-v2',)
+    assert result.output.snapshot.instruction_versions == ('grounded-assessment-preparation-v3',)
     snap = result.output.snapshot
     answers = tuple(Answer(item_id=i.presentation.id, text='valid answer', working='reasoning') for i in snap.items)
     grade = worker.grade_submission(GradeRequest(request_id='grade', action='grade_submission', references=request.references, payload=GradeInput(snapshot=snap, answers=answers)))

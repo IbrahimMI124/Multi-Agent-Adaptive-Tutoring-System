@@ -21,6 +21,7 @@ ANSWER = {
     "spec_parts": "The caller has an obligation before the call, and the operation promises a result on return.",
     "abstraction": "The documented behavior stays the same even though the implementation changes.",
 }
+FACT_ONLY_ANSWER = "The transit schedule should still display the same documented result."
 
 
 def configure_workers(tmp_path, monkeypatch, *, omitted_objective=None):
@@ -72,17 +73,24 @@ def assessment_draft(payload):
         oid = objective["id"]
         item_id = f"{refs['attempt_id']}:{oid}"
         material = payload["materials"][oid][0]
+        reasoning = {
+            "id": f"{item_id}:criterion", "objective_id": oid, "method": "rubric",
+            "required": True, "reasoning_required": True,
+            "scoring_rules": ["Connect the contract to the given scenario."], "public_expectation_indexes": [0],
+        }
+        criteria = [reasoning]
+        if purpose == "post_remediation_verification":
+            criteria.append({
+                **reasoning, "id": f"{item_id}:fact", "reasoning_required": False,
+                "scoring_rules": ["Identify the documented result."],
+            })
         items.append({
             "presentation": {
                 "id": item_id, "prompt": prompts[oid], "format": "short_answer",
                 "instructions": "Explain your reasoning.", "reasoning_required": True,
                 "success_expectations": ["Identify and explain an observable promise."],
             },
-            "criteria": [{
-                "id": f"{item_id}:criterion", "objective_id": oid, "method": "rubric",
-                "required": True, "reasoning_required": True,
-                "scoring_rules": ["Connect the contract to the given scenario."], "public_expectation_indexes": [0],
-            }],
+            "criteria": criteria,
             "reference_solution": ANSWER[oid], "source_references": [material["source"]],
             "permitted_excerpts": [material["permitted_excerpt"]],
         })
@@ -155,7 +163,11 @@ class ScriptedProvider:
             return {"judgments": []}
         return {"judgments": [{
             "item_id": entry["answer"]["item_id"], "criterion_id": entry["criterion"]["id"],
-            "objective_id": entry["criterion"]["objective_id"], "outcome": "met",
+            "objective_id": entry["criterion"]["objective_id"],
+            "outcome": (
+                "partially_met" if entry["criterion"]["reasoning_required"]
+                and entry["answer"]["text"] == FACT_ONLY_ANSWER else "met"
+            ),
             "rationale": "Private grading rationale.", "answer_ref": entry["answer"]["item_id"],
         } for entry in payload["criteria"]]}
 
@@ -170,8 +182,12 @@ def sign_in(client, learner):
     assert client.post("/auth/session", json={"username": learner, "password": "synthetic"}).status_code == 204
 
 
-@pytest.mark.parametrize("retry_grade", [False, True], ids=["first-grade-valid", "retry-invalid-grade"])
-def test_all_workers_share_the_saved_learner_workflow(tmp_path, monkeypatch, retry_grade):
+@pytest.mark.parametrize(("retry_grade", "verification_answer"), [
+    (False, ANSWER["abstraction"]),
+    (True, ANSWER["abstraction"]),
+    (False, FACT_ONLY_ANSWER),
+], ids=["first-grade-valid", "retry-invalid-grade", "verification-needs-reasoning"])
+def test_all_workers_share_the_saved_learner_workflow(tmp_path, monkeypatch, retry_grade, verification_answer):
     configure_workers(tmp_path, monkeypatch)
     model = ScriptedProvider(reject_first_grade=retry_grade)
     monkeypatch.setattr(httpx, "post", model.respond)
@@ -240,14 +256,22 @@ def test_all_workers_share_the_saved_learner_workflow(tmp_path, monkeypatch, ret
         assert model.calls["tutor"][-1]["remediation_feedback"] == grade["feedback"]
         post(learner, session + "/finish-study", "review-finished", assignment_revision=review["assignment_revision"])
         verify = post(learner, session + "/assessments", "verify", purpose="post_remediation_verification")
+        assert verify["status"] == "open", verify["issue"]
         assert verify["scope"]["objective_ids"] == ["abstraction"]
         assert verify["scope"]["completion_series_id"] == completion["scope"]["completion_series_id"]
         fresh, = verify["presentation"]["items"]
         assert fresh["prompt"] not in {abstraction["prompt"], taught["pending_exercise"]["prompt"]}
         result = post(learner, f"/attempts/{verify['attempt_id']}/submission", "verify-submit",
-                      answers=[{"item_id": fresh["id"], "text": ANSWER["abstraction"]}])
-        assert result["outcome"] == "passed" and result["course_complete"]
-        assert post(learner, SUCCESSOR, "unlocked", start_as_planned=True)["course_id"] == "architecture_choices"
+                      answers=[{"item_id": fresh["id"], "text": verification_answer}])
+        assert len(model.calls["assessment"][-1]["criteria"]) == 2
+        if verification_answer == FACT_ONLY_ANSWER:
+            assert result["outcome"] == "not_passed" and not result["course_complete"]
+            assert result["objective_evidence"][0]["status"] == "partial"
+            assert result["review_objective_ids"] == ["abstraction"]
+            assert not learner.get("/curricula/active").json()["courses"][1]["available"]
+        else:
+            assert result["outcome"] == "passed" and result["course_complete"]
+            assert post(learner, SUCCESSOR, "unlocked", start_as_planned=True)["course_id"] == "architecture_choices"
     assert {role: len(calls) for role, calls in model.calls.items()} == {
         "planner": 2, "tutor": 5, "assessment": 5 if retry_grade else 4,
     }

@@ -138,6 +138,16 @@ class Prepared(Contract):
         return self
 
 
+def missing_required_reasoning(syllabus: Course, snapshot: GradingSnapshot) -> tuple[str, ...]:
+    needs_reasoning = {objective.id for objective in syllabus.objectives if objective.demonstration.reasoning_required}
+    covered = {
+        criterion.objective_id for item in snapshot.items for criterion in item.criteria
+        if criterion.required and criterion.reasoning_required
+    }
+    missing = needs_reasoning - covered
+    return tuple(oid for oid in snapshot.scope.objective_ids if oid in missing)
+
+
 class Answer(Contract):
     item_id: str
     text: str

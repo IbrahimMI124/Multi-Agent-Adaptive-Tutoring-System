@@ -5,7 +5,8 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from ..agents.assessment.schemas import (
-    Answer, Graded, Policy, PrepareRequest, Prepared, Purpose, Scope, prompt_fingerprint,
+    Answer, Graded, Policy, PrepareRequest, Prepared, Purpose, Scope, missing_required_reasoning,
+    prompt_fingerprint,
 )
 from ..contracts.common import Contract, Issue
 
@@ -90,7 +91,8 @@ def valid_preparation(request: PrepareRequest, prepared: Prepared) -> bool:
         for key in (" ".join(item.reference_solution.casefold().split()) for item in snapshot.items)
     ):
         return False
-    objectives = {o.id: o for o in request.payload.syllabus.objectives}
+    if missing_required_reasoning(request.payload.syllabus, snapshot):
+        return False
     exclusions = request.payload.exclusions
     return all(
         all(value.strip() for value in (item.presentation.id, item.presentation.prompt,
@@ -99,11 +101,6 @@ def valid_preparation(request: PrepareRequest, prepared: Prepared) -> bool:
         item.presentation.id not in exclusions.item_or_exercise_ids
         and prompt_fingerprint(item.presentation.prompt) not in exclusions.prompt_fingerprints
         and bool(item.reference_solution.strip())
-        and all(
-            not criterion.required or not objectives[criterion.objective_id].demonstration.reasoning_required
-            or criterion.reasoning_required
-            for criterion in item.criteria
-        )
         for item in snapshot.items
     )
 
