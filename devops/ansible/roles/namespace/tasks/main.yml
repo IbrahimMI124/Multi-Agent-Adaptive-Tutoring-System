@@ -1,0 +1,11 @@
+---
+- name: Render namespace
+  ansible.builtin.command: kubectl create namespace {{ deployment_namespace }} --dry-run=client -o yaml
+  register: namespace_manifest
+  changed_when: false
+- name: Apply namespace
+  ansible.builtin.command:
+    argv: [kubectl, apply, -f, '-']
+    stdin: "{{ namespace_manifest.stdout }}"
+  register: namespace_result
+  changed_when: "'created' in namespace_result.stdout or 'configured' in namespace_result.stdout"

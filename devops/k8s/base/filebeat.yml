@@ -1,0 +1,9 @@
+filebeat.inputs:
+  - type: filestream
+    id: kubernetes-containers
+    paths: ["/var/log/containers/learner-api-*_spe-devops_learner-api-*.log", "/var/log/containers/gateway-*_spe-devops_gateway-*.log"]
+    parsers:
+      - container: ~
+    prospector.scanner.symlinks: true
+output.logstash:
+  hosts: ["logstash:5044"]
