@@ -1,0 +1,113 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: elasticsearch}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: elasticsearch}}
+  template:
+    metadata: {labels: {app: elasticsearch}}
+    spec:
+      containers:
+        - name: elasticsearch
+          image: docker.elastic.co/elasticsearch/elasticsearch:8.15.5
+          env:
+            - {name: discovery.type, value: single-node}
+            - {name: node.processors, value: "2"}
+            - {name: xpack.security.enabled, value: "false"}
+            - {name: ES_JAVA_OPTS, value: "-Xms512m -Xmx512m"}
+          ports: [{containerPort: 9200}]
+          resources: {requests: {cpu: 200m, memory: 1Gi}, limits: {memory: 2Gi}}
+          volumeMounts: [{name: elastic-data, mountPath: /usr/share/elasticsearch/data}]
+      volumes: [{name: elastic-data, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: elasticsearch}
+spec: {selector: {app: elasticsearch}, ports: [{port: 9200}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: logstash}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: logstash}}
+  template:
+    metadata: {labels: {app: logstash}}
+    spec:
+      containers:
+        - name: logstash
+          image: docker.elastic.co/logstash/logstash:8.15.5
+          env: [{name: LS_JAVA_OPTS, value: "-Xms256m -Xmx256m"}, {name: PIPELINE_WORKERS, value: "2"}]
+          ports: [{containerPort: 5044}, {containerPort: 12201, protocol: UDP}]
+          resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1Gi}}
+          volumeMounts: [{name: config, mountPath: /usr/share/logstash/pipeline}]
+      volumes: [{name: config, configMap: {name: spe-logstash-config}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: logstash}
+spec: {selector: {app: logstash}, ports: [{name: beats, port: 5044}, {name: gelf, port: 12201, protocol: UDP}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kibana}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: kibana}}
+  template:
+    metadata: {labels: {app: kibana}}
+    spec:
+      containers:
+        - name: kibana
+          image: docker.elastic.co/kibana/kibana:8.15.5
+          env: [{name: ELASTICSEARCH_HOSTS, value: "http://elasticsearch:9200"}]
+          ports: [{containerPort: 5601}]
+          resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: kibana}
+spec: {selector: {app: kibana}, ports: [{port: 5601}]}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: filebeat}
+spec:
+  selector: {matchLabels: {app: filebeat}}
+  template:
+    metadata: {labels: {app: filebeat}}
+    spec:
+      containers:
+        - name: filebeat
+          image: docker.elastic.co/beats/filebeat:8.15.5
+          args: ["-e", "-c", "/etc/filebeat.yml", "--strict.perms=false"]
+          securityContext: {runAsUser: 0}
+          resources: {requests: {cpu: 50m, memory: 100Mi}, limits: {memory: 256Mi}}
+          volumeMounts:
+            - {name: config, mountPath: /etc/filebeat.yml, subPath: filebeat.yml, readOnly: true}
+            - {name: logs, mountPath: /var/log, readOnly: true}
+            - {name: state, mountPath: /usr/share/filebeat/data}
+      volumes:
+        - {name: config, configMap: {name: spe-filebeat-config}}
+        - {name: logs, hostPath: {path: /var/log}}
+        - {name: state, hostPath: {path: /var/lib/spe-filebeat, type: DirectoryOrCreate}}
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kibana-setup}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: kibana-setup}}
+  template:
+    metadata: {labels: {app: kibana-setup}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: setup
+          image: python:3.12-slim
+          env: [{name: KIBANA_URL, value: "http://kibana:5601"}]
+          command: ["sh", "-c", "until python /setup/provision-kibana.py; do sleep 5; done; exec sleep infinity"]
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+          volumeMounts: [{name: setup, mountPath: /setup, readOnly: true}]
+      volumes: [{name: setup, configMap: {name: spe-kibana-setup}}]

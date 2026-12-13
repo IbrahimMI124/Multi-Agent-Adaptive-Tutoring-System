@@ -1,0 +1,8 @@
+workers.env
+.env
+.env.*
+materials/*
+!materials/.gitkeep
+*.key
+*.pem
+librechat.env

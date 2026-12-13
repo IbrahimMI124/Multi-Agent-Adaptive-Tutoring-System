@@ -1,0 +1,88 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: mongo-data}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: librechat-data}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mongodb}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: mongodb}}
+  template:
+    metadata: {labels: {app: mongodb}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: mongodb
+          image: mongo:8.0.20
+          command: ["mongod", "--noauth", "--bind_ip_all"]
+          ports: [{containerPort: 27017}]
+          readinessProbe:
+            exec: {command: ["mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 1Gi}}
+          volumeMounts: [{name: data, mountPath: /data/db}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: mongo-data}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mongodb}
+spec: {selector: {app: mongodb}, ports: [{port: 27017}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: librechat}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: librechat}}
+  template:
+    metadata: {labels: {app: librechat}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {fsGroup: 1000}
+      initContainers:
+        - name: prepare-volume
+          image: nginx:1.27-alpine
+          command: ["sh", "-c", "mkdir -p /storage/data /storage/images /storage/uploads /storage/logs /storage/skill && chown -R 1000:1000 /storage"]
+          volumeMounts: [{name: data, mountPath: /storage}]
+      containers:
+        - name: librechat
+          image: ghcr.io/librechat-ai/librechat:v0.8.9
+          envFrom: [{secretRef: {name: librechat-settings}}]
+          env:
+            - {name: HOST, value: "0.0.0.0"}
+            - {name: PORT, value: "3080"}
+            - {name: MONGO_URI, value: "mongodb://mongodb:27017/LibreChat"}
+            - {name: LIBRECHAT_TEMP_CREDENTIALS_PATH, value: "/app/data/.env.temp"}
+            - {name: OPENAI_API_KEY, value: user_provided}
+          ports: [{containerPort: 3080}]
+          readinessProbe: {httpGet: {path: /api/config, port: 3080}, initialDelaySeconds: 10, periodSeconds: 10}
+          resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 1Gi}}
+          volumeMounts:
+            - {name: config, mountPath: /app/librechat.yaml, subPath: librechat.yaml, readOnly: true}
+            - {name: data, mountPath: /app/data, subPath: data}
+            - {name: data, mountPath: /app/client/public/images, subPath: images}
+            - {name: data, mountPath: /app/uploads, subPath: uploads}
+            - {name: data, mountPath: /app/logs, subPath: logs}
+            - {name: data, mountPath: /app/skill, subPath: skill}
+      volumes:
+        - {name: config, configMap: {name: librechat-config}}
+        - {name: data, persistentVolumeClaim: {claimName: librechat-data}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: librechat}
+spec: {selector: {app: librechat}, ports: [{port: 3080}]}

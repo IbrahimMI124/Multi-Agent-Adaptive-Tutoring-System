@@ -1,0 +1,50 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: learner-data}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: learner-api}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: learner-api}}
+  template:
+    metadata: {labels: {app: learner-api}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {fsGroup: 10001}
+      containers:
+        - name: learner-api
+          image: spe-app:local
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 8001}]
+          env:
+            - {name: LEARNER_DB, value: /data/learner.db}
+            - {name: LEARNER_ACCOUNTS, value: /run/secrets/learner-accounts.json}
+          envFrom:
+            - secretRef: {name: worker-settings, optional: true}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: accounts, mountPath: /run/secrets, readOnly: true}
+            - {name: materials, mountPath: /run/worker-materials, readOnly: true}
+          readinessProbe: {httpGet: {path: /health, port: 8001}, initialDelaySeconds: 2, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /health, port: 8001}, initialDelaySeconds: 10, periodSeconds: 10}
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: "1", memory: 1Gi}}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: learner-data}
+        - name: accounts
+          secret: {secretName: learner-accounts}
+        - name: materials
+          secret: {secretName: worker-materials, optional: true}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: learner-api}
+spec:
+  selector: {app: learner-api}
+  ports: [{port: 8001, targetPort: 8001}]
