@@ -2,7 +2,7 @@
 
 from .schemas import (
     Criterion, CriterionJudgment, GradeResult, Graded, ObjectiveEvidence, PrepareResult,
-    Prepared, Presentation, PrivateItem, PublicItem, GradingSnapshot, prompt_fingerprint,
+    Prepared, Presentation, PrivateItem, PublicItem, GradingSnapshot,
 )
 from ...contracts.common import Issue
 
@@ -66,7 +66,7 @@ class WorkbenchAssessment:
             candidates = self.prompts(objective_id)
             if payload.scope.purpose == "post_remediation_verification":
                 candidates = (*candidates[1:], candidates[0])
-            prompt = next((p for p in candidates if prompt_fingerprint(p) not in payload.exclusions.prompt_fingerprints), None)
+            prompt = next((p for p in candidates if not payload.exclusions.excludes_prompt(p, (objective_id,))), None)
             if item_id in payload.exclusions.item_or_exercise_ids or prompt is None:
                 return PrepareResult(**envelope(request), issue=Issue(
                     code="novelty_unmet", reason="Workbench has no unused prompt.", affected_refs=(objective_id,),

@@ -6,7 +6,7 @@ from pydantic import Field, model_validator
 
 from ..agents.assessment.schemas import (
     Answer, Graded, Policy, PrepareRequest, Prepared, Purpose, Scope, has_deterministic_reasoning,
-    missing_required_reasoning, prompt_fingerprint,
+    missing_required_reasoning,
 )
 from ..contracts.common import Contract, Issue
 
@@ -100,7 +100,7 @@ def valid_preparation(request: PrepareRequest, prepared: Prepared) -> bool:
         and
         item.presentation.id not in exclusions.item_or_exercise_ids
         and (item.presentation.reasoning_required or not item.requires_visible_reasoning)
-        and prompt_fingerprint(item.presentation.prompt) not in exclusions.prompt_fingerprints
+        and not exclusions.excludes_prompt(item.presentation.prompt, item.objective_ids)
         and bool(item.reference_solution.strip())
         for item in snapshot.items
     )

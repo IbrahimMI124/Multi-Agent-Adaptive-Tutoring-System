@@ -3,7 +3,7 @@
 import pytest
 
 from app.agents.assessment.worker import GroundedAssessment
-from app.agents.assessment.schemas import Answer, GradeInput, GradeRequest
+from app.agents.assessment.schemas import Answer, Exclusions, GradeInput, GradeRequest, prompt_fingerprint
 from app.services.knowledge_service import Material, MaterialResult
 from app.orchestrator.assessment_state import Attempt, valid_grade, valid_preparation
 
@@ -113,6 +113,18 @@ def test_blank_assessment_instructions_return_retryable_issue():
     })
     result = GroundedAssessment(Model(draft), Library()).prepare_assessment(request)
     assert result.output is None and result.issue.code == "invalid_output" and result.issue.retryable
+
+
+@pytest.mark.parametrize("has_scoped_history", [False, True])
+def test_orchestrator_honors_scoped_and_legacy_frozen_exclusions(has_scoped_history):
+    request, prepared = requests()
+    previous = prepared.snapshot.items[1].presentation.prompt
+    history = Exclusions(
+        prior_prompts=(previous,), prompt_fingerprints=(prompt_fingerprint(previous),),
+        prior_prompts_by_objective={"spec_parts": (previous,)} if has_scoped_history else None,
+    )
+    request = request.model_copy(update={"payload": request.payload.model_copy(update={"exclusions": history})})
+    assert valid_preparation(request, prepared) == has_scoped_history
 
 
 @pytest.mark.parametrize("grounding", ["complete", "missing_reference", "missing_excerpt", "uncited_excerpt", "unrelated_source"])

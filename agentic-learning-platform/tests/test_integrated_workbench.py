@@ -300,6 +300,54 @@ def test_missing_published_material_blocks_teaching_and_assessment(tmp_path, mon
     assert model.calls["tutor"] == model.calls["assessment"] == []
 
 
+@pytest.mark.parametrize("overlap", ["unrelated", "same", "shared"])
+def test_assessment_checks_prompt_history_for_each_items_objectives(tmp_path, monkeypatch, overlap):
+    prior_prompt = "A queue switches its storage to a table. What can callers expect under its published contract?"
+
+    class HistoryProvider(ScriptedProvider):
+        def assess(self, payload):
+            result = super().assess(payload)
+            if "snapshot" not in result:
+                return result
+            items = result["snapshot"]["items"]
+            if payload["scope"]["purpose"] == "targeted_check" or overlap == "same":
+                target = items[0]
+            else:
+                target = items[1]
+            if payload["scope"]["purpose"] == "course_completion" and overlap == "shared":
+                other = items.pop(0)
+                for field in ("criteria", "source_references", "permitted_excerpts"):
+                    target[field].extend(other[field])
+            target["presentation"]["prompt"] = prior_prompt
+            result["presentation"]["items"] = [item["presentation"] for item in items]
+            return result
+
+    configure_workers(tmp_path, monkeypatch)
+    model = HistoryProvider()
+    monkeypatch.setattr(httpx, "post", model.respond)
+    with TestClient(create_app()) as learner:
+        sign_in(learner, "learner")
+        preview = post(learner, "/goal-previews", "preview", goal="Software architecture")
+        post(learner, "/curricula", "publish", preview_id=preview["preview_id"])
+        opened = post(learner, ENTRY, "open", start_as_planned=True)
+        session = f"/sessions/{opened['session_id']}"
+        targeted = post(learner, session+"/assessments", "targeted",
+                        purpose="targeted_check", objective_ids=["spec_parts"])
+        previous, = targeted["presentation"]["items"]
+        post(learner, f"/attempts/{targeted['attempt_id']}/submission", "target-submit",
+             answers=[{"item_id": previous["id"], "text": ANSWER["spec_parts"]}])
+        post(learner, session+"/finish-study", "finish", assignment_revision=opened["assignment_revision"])
+        attempt = post(learner, session+"/assessments", "completion")
+        if overlap == "unrelated":
+            assert attempt["status"] == "open", attempt["issue"]
+            assert attempt["presentation"]["items"][1]["prompt"] == previous["prompt"]
+        else:
+            assert attempt["status"] == "preparing" and attempt["issue"]["retryable"]
+            assert "too similar" in attempt["issue"]["reason"]
+        assert prior_prompt not in json.dumps(model.calls["assessment"][-1]["exclusions"])
+        assert "prior_prompts_by_objective" not in model.calls["assessment"][-1]["exclusions"]
+
+
 @pytest.mark.parametrize(("enabled", "expected_leases"), [
     ((), [30]),
     (("planner",), [30, 70]),

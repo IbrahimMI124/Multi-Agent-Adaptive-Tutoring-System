@@ -94,7 +94,7 @@ def _show_required_reasoning(item: PrivateItem) -> PrivateItem:
 def _check_item_grounding(item: PrivateItem, materials: dict[str, list[Material]]) -> None:
     if not item.source_references or not item.permitted_excerpts:
         raise PreparationValidationError('Missing grounding')
-    objective_ids = {criterion.objective_id for criterion in item.criteria}
+    objective_ids = item.objective_ids
     sources = set(item.source_references)
     excerpts = set(item.permitted_excerpts)
     allowed_sources = {material.source for oid in objective_ids for material in materials[oid]}
@@ -138,9 +138,11 @@ class GroundedAssessment:
         try:
             if not refs.attempt_id or not refs.course_id or not refs.curriculum_version or refs.course_id != data.syllabus.id:
                 return self._result(request, PrepareResult, issue=Issue(code='invalid_reference', reason='Assessment references do not match the course.'))
-            if any(len(prompt) > MAX_PROMPT_LENGTH for prompt in data.exclusions.prior_prompts) or sum(map(len, data.exclusions.prior_prompts)) > 20000:
+            exclusions = data.exclusions
+            history = exclusions.prompts_for(data.scope.objective_ids)
+            if any(len(prompt) > MAX_PROMPT_LENGTH for prompt in history) or sum(map(len, history)) > 20000:
                 return self._result(request, PrepareResult, issue=Issue(code='novelty_unmet', reason='Prior prompts exceed the supported comparison budget; review the assessment history.'))
-            if data.exclusions.scenario_fingerprints or data.exclusions.value_fingerprints or data.exclusions.answer_fingerprints:
+            if exclusions.scenario_fingerprints or exclusions.value_fingerprints or exclusions.answer_fingerprints:
                 return self._result(request, PrepareResult, issue=Issue(code='novelty_unmet', reason='This worker cannot verify the supplied scenario, value, or answer exclusions.'))
             objectives = [o for o in data.syllabus.objectives if o.id in data.scope.objective_ids]
             materials = {}
@@ -159,9 +161,12 @@ class GroundedAssessment:
                 if found.status != 'found' or not usable:
                     return self._result(request, PrepareResult, issue=Issue(code='target_ungrounded', reason='No approved material is available for the objective.', affected_refs=(objective.id,)))
                 materials[objective.id] = usable
+            private_history = {'prior_prompts', 'prior_prompts_by_objective'}
+            if exclusions.prior_prompts_by_objective is not None:
+                private_history.add('prompt_fingerprints')
             payload = {'references': refs.model_dump(mode='json'), 'scope': data.scope.model_dump(mode='json'),
                        'policy': data.policy.model_dump(mode='json'), 'objectives': [o.model_dump(mode='json') for o in objectives],
-                       'exclusions': data.exclusions.model_dump(mode='json', exclude={'prior_prompts'}),
+                       'exclusions': exclusions.model_dump(mode='json', exclude=private_history),
                        'materials': {k: [m.model_dump(mode='json') for m in v] for k, v in materials.items()},
                        'selection': data.selection.model_dump(mode='json') if data.selection else None}
             response = PreparationAnswer.validate_json(self.model.generate(PREPARE, payload, PreparationAnswer.json_schema()))
@@ -192,7 +197,10 @@ class GroundedAssessment:
                 ))
             if any(len(item.presentation.prompt) > MAX_PROMPT_LENGTH for item in snap.items):
                 raise PreparationValidationError('A generated prompt exceeds the supported comparison length')
-            if any(too_similar(item.presentation.prompt, previous) for item in snap.items for previous in data.exclusions.prior_prompts):
+            if any(
+                too_similar(item.presentation.prompt, previous)
+                for item in snap.items for previous in exclusions.prompts_for(item.objective_ids)
+            ):
                 raise PreparationValidationError('A task is too similar to a prior prompt')
             prompts = [item.presentation.prompt for item in snap.items]
             if any(too_similar(prompt, other) for index, prompt in enumerate(prompts) for other in prompts[:index]):
@@ -214,7 +222,13 @@ class GroundedAssessment:
                     raise PreparationValidationError('Reference solution appeared in presentation')
             for item in snap.items:
                 public = item.presentation
-                if not public.id.strip() or not public.prompt.strip() or not item.reference_solution.strip() or not public.instructions.strip() or not public.format.strip() or public.id in data.exclusions.item_or_exercise_ids or prompt_fingerprint(public.prompt) in data.exclusions.prompt_fingerprints:
+                if (
+                    not all(value.strip() for value in (
+                        public.id, public.prompt, item.reference_solution, public.instructions, public.format,
+                    ))
+                    or public.id in exclusions.item_or_exercise_ids
+                    or exclusions.excludes_prompt(public.prompt, item.objective_ids)
+                ):
                     raise PreparationValidationError('Invalid or repeated item')
                 _check_item_grounding(item, materials)
                 for criterion in item.criteria:

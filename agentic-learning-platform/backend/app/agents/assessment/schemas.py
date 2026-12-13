@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from hashlib import sha256
 from typing import Literal
 
@@ -41,6 +42,20 @@ class Exclusions(Contract):
     scenario_fingerprints: tuple[str, ...] = ()
     value_fingerprints: tuple[str, ...] = ()
     answer_fingerprints: tuple[str, ...] = ()
+    prior_prompts_by_objective: dict[str, tuple[str, ...]] | None = None
+
+    def prompts_for(self, objective_ids: Iterable[str]) -> tuple[str, ...]:
+        if self.prior_prompts_by_objective is None:
+            return self.prior_prompts
+        return tuple(dict.fromkeys(
+            prompt for oid in objective_ids for prompt in self.prior_prompts_by_objective.get(oid, ())
+        ))
+
+    def excludes_prompt(self, prompt: str, objective_ids: Iterable[str]) -> bool:
+        fingerprint = prompt_fingerprint(prompt)
+        if self.prior_prompts_by_objective is None:
+            return fingerprint in self.prompt_fingerprints
+        return any(fingerprint == prompt_fingerprint(previous) for previous in self.prompts_for(objective_ids))
 
 
 class SelectionContext(Contract):
@@ -98,6 +113,10 @@ class PrivateItem(Contract):
     reference_solution: str
     source_references: tuple[SourceReference, ...] = ()
     permitted_excerpts: tuple[str, ...] = ()
+
+    @property
+    def objective_ids(self) -> frozenset[str]:
+        return frozenset(criterion.objective_id for criterion in self.criteria)
 
     @property
     def requires_visible_reasoning(self) -> bool:

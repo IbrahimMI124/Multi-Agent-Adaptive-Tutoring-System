@@ -231,8 +231,9 @@ def test_prepare_validator_rejects_damaged_assessment_stub(damage):
     assert not valid_preparation(request, prepared)
 
 
-def test_api_rejects_preparation_disclosing_private_reference(tmp_path):
-    class LeakingAssessment(WorkbenchAssessment):
+@pytest.mark.parametrize("damage", ["leaked_reference", "malformed_report"])
+def test_api_retries_rejected_preparation_without_presenting_it(tmp_path, damage):
+    class FaultyAssessment(WorkbenchAssessment):
         def __init__(self):
             self.requests = []
 
@@ -241,10 +242,12 @@ def test_api_rejects_preparation_disclosing_private_reference(tmp_path):
             report = super().prepare_assessment(request)
             if len(self.requests) > 1:
                 return report
+            if damage == "malformed_report":
+                return None
             leaked = report.output.snapshot.items[0].reference_solution
             presentation = report.output.presentation.model_copy(update={'instructions': leaked})
             return report.model_copy(update={'output': report.output.model_copy(update={'presentation': presentation})})
-    assessment = LeakingAssessment()
+    assessment = FaultyAssessment()
     app = create_learner_app(OrchestratorDatabase(tmp_path / 'leaking.sqlite'), {'learner': 'test-password'},
                              WorkbenchPlanner(), WorkbenchTutor(), assessment)
     with TestClient(app) as learner:

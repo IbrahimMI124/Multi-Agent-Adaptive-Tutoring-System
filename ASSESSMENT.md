@@ -49,7 +49,7 @@ Each judgment refers to the exact item in the frozen submission. Treat an item a
 
 1. Validate the attempt, purpose, objective IDs, and required coverage against the published syllabus and saved policy.
 2. Resolve applicable university material through the Teaching Library. Draft items and criteria at the required depth. Verify a derived key against the approved material or a separately checked solution. Drop or revise the item if that check fails.
-3. Check that every in-scope objective has required criteria. For an objective whose demonstration requires reasoning, mark at least one of its required criteria as requiring reasoning. Check prior item and Tutor practice exclusions for verification and attach source references and supported limitations.
+3. Check that every in-scope objective has required criteria. For an objective whose demonstration requires reasoning, mark at least one of its required criteria as requiring reasoning and tell the learner when an item requires it. Check prior item and Tutor practice exclusions for the objectives assessed by each item. Attach source references and supported limitations.
 4. Return the learner presentation and private snapshot. The Curator saves the accepted version before presenting it.
 5. Validate the submitted item references. Grade closed items with saved deterministic rules and open answers against saved rubric levels. Record criterion judgments before preparing feedback.
 6. Apply the versioned objective and attempt rules. Return the accepted scope and evidence for the Curator to apply.
