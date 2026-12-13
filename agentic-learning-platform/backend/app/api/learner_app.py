@@ -3,11 +3,12 @@
 from collections.abc import Mapping
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
 from fastapi.responses import JSONResponse
 from pydantic import Field
+from starlette.exceptions import HTTPException
 
 from ..agents.assessment.agent import AssessmentEngine
 from ..agents.assessment.schemas import Answer, Presentation, Scope
@@ -259,6 +260,14 @@ def create_learner_app(
         )
 
     learner = Depends(sessions.require_learner)
+    actions = APIRouter()
+
+    def issue_response(request: Request, issue: Issue, status: int) -> JSONResponse:
+        body = {"issue": issue.model_dump(), "next_action": "retry" if issue.retryable else None}
+        if request.url.path.startswith("/actions/"):
+            # LibreChat drops non-2xx Action response bodies.
+            return JSONResponse({**body, "http_status": status})
+        return JSONResponse(body, status_code=status)
 
     @app.middleware("http")
     async def private_responses(request: Request, call_next):
@@ -268,64 +277,76 @@ def create_learner_app(
 
     @app.exception_handler(RequestValidationError)
     async def validation_issue(request: Request, error: RequestValidationError):
+        if request.url.path.startswith("/actions/"):
+            return issue_response(request, Issue(
+                code="invalid_request", reason="Check the required Action fields and try again.",
+            ), 422)
         if request.url.path == "/auth/session":
             return JSONResponse({"detail": "Invalid learner sign-in"}, status_code=422)
         return await request_validation_exception_handler(request, error)
 
     @app.exception_handler(CurriculumIssue)
-    async def workflow_issue(_request: Request, error: CurriculumIssue) -> JSONResponse:
+    async def workflow_issue(request: Request, error: CurriculumIssue) -> JSONResponse:
         issue = error.issue
         status = {
             "missing_input": 400, "invalid_reference": 404, "conflict": 409,
             "unavailable": 503, "invalid_output": 502,
         }.get(issue.code, 422)
-        return JSONResponse(
-            {"issue": issue.model_dump(), "next_action": "retry" if issue.retryable else None},
-            status_code=status,
-        )
+        return issue_response(request, issue, status)
+
+    @app.exception_handler(HTTPException)
+    async def action_http_issue(request: Request, error: HTTPException):
+        if request.url.path.startswith("/actions/") and error.status_code in (401, 403, 404):
+            code, reason = {
+                401: ("unauthenticated", "The study credential has expired or is missing. Refresh the private agent binding."),
+                403: ("forbidden", "This study Action is not allowed."),
+                404: ("invalid_reference", "The requested study resource is unavailable."),
+            }[error.status_code]
+            return issue_response(request, Issue(code=code, reason=reason), error.status_code)
+        return await http_exception_handler(request, error)
 
     @app.get("/health")
     def health():
         return {"status": "ok"}
 
-    @app.post("/goal-previews")
+    @actions.post("/goal-previews")
     def preview(body: GoalBody, learner_id: str = learner) -> Preview | Clarification:
         return curriculum.preview_goal(learner_id, body.request_id, body.goal, body.clarifications)
 
-    @app.post("/curricula")
+    @actions.post("/curricula")
     def build(body: BuildBody, learner_id: str = learner) -> Roadmap:
         selection = BuildSelection(preview_id=body.preview_id, selected_direction=body.selected_direction)
         return curriculum.build_curriculum(learner_id, body.request_id, selection)
 
-    @app.get("/curricula/active")
+    @actions.get("/curricula/active")
     def active_roadmap(learner_id: str = learner) -> Roadmap:
         return curriculum.get_curriculum(learner_id)
 
-    @app.get("/curricula/{version}")
+    @actions.get("/curricula/{version}")
     def roadmap(version: int, learner_id: str = learner) -> Roadmap:
         return curriculum.get_curriculum(learner_id, version)
 
-    @app.post("/curricula/{version}/replan")
+    @actions.post("/curricula/{version}/replan")
     def replan(version: int, body: ReplanBody, learner_id: str = learner) -> Roadmap:
         selection = ReplanSelection.model_validate(body.model_dump(exclude={"request_id"}))
         return curriculum.replan_curriculum(learner_id, body.request_id, version, selection)
 
-    @app.post("/curricula/{version}/courses/{course_id}/sessions")
+    @actions.post("/curricula/{version}/courses/{course_id}/sessions")
     def enter(version: int, course_id: str, body: EntryBody, learner_id: str = learner) -> StudyView:
         return study_view(learner_id, study.open_course(
             learner_id, body.request_id, version, course_id, start_as_planned=body.start_as_planned,
         ))
 
-    @app.get("/sessions/{session_id}")
+    @actions.get("/sessions/{session_id}")
     def resume(session_id: str, learner_id: str = learner) -> StudyView:
         return study_view(learner_id, study.resume_session(learner_id, session_id))
 
-    @app.post("/sessions/{session_id}/familiarity")
+    @actions.post("/sessions/{session_id}/familiarity")
     def familiarity(session_id: str, body: FamiliarityBody, learner_id: str = learner) -> StudyView:
         reply = FamiliarityReply.model_validate(body.model_dump(exclude={"request_id"}))
         return study_view(learner_id, study.respond_to_familiarity(learner_id, session_id, body.request_id, reply))
 
-    @app.post("/sessions/{session_id}/turns")
+    @actions.post("/sessions/{session_id}/turns")
     def turn(session_id: str, body: TurnBody, learner_id: str = learner) -> TurnView:
         inputs = LearnerInput.model_validate(body.model_dump(exclude={"request_id"}))
         result = teaching.teach_turn(learner_id, session_id, body.request_id, inputs)
@@ -347,43 +368,45 @@ def create_learner_app(
             next_action="advance_objective" if suggestion else next_study_action(output.pending_exercise),
         )
 
-    @app.post("/sessions/{session_id}/advance-objective")
+    @actions.post("/sessions/{session_id}/advance-objective")
     def advance(session_id: str, body: AdvanceBody, learner_id: str = learner) -> StudyView:
         selection = AdvanceSelection.model_validate(body.model_dump(exclude={"request_id"}))
         return study_view(learner_id, study.advance_objective(learner_id, body.request_id, session_id, selection))
 
-    @app.post("/sessions/{session_id}/finish-study")
+    @actions.post("/sessions/{session_id}/finish-study")
     def finish(session_id: str, body: FinishBody, learner_id: str = learner) -> StudyView:
         return study_view(learner_id, assessment.finish_study(
             learner_id, body.request_id, session_id, body.assignment_revision,
         ))
 
-    @app.post("/sessions/{session_id}/assessments")
+    @actions.post("/sessions/{session_id}/assessments")
     def start(session_id: str, body: StartBody, learner_id: str = learner) -> AttemptView:
         selection = StartSelection(purpose=body.purpose, objective_ids=body.objective_ids)
         return attempt_view(learner_id, assessment.start(learner_id, body.request_id, session_id, selection))
 
-    @app.get("/attempts/{attempt_id}")
+    @actions.get("/attempts/{attempt_id}")
     def get_attempt(attempt_id: str, learner_id: str = learner) -> AttemptView:
         return attempt_view(learner_id, assessment.get(learner_id, attempt_id))
 
-    @app.post("/attempts/{attempt_id}/submission")
+    @actions.post("/attempts/{attempt_id}/submission")
     def submit(attempt_id: str, body: SubmitBody, learner_id: str = learner) -> AttemptView:
         return attempt_view(learner_id, assessment.submit(learner_id, body.request_id, attempt_id, body.answers))
 
-    @app.post("/attempts/{attempt_id}/retry")
+    @actions.post("/attempts/{attempt_id}/retry")
     def retry(attempt_id: str, body: Mutation, learner_id: str = learner) -> AttemptView:
         return attempt_view(learner_id, assessment.retry(learner_id, body.request_id, attempt_id))
 
-    @app.post("/attempts/{attempt_id}/abandon")
+    @actions.post("/attempts/{attempt_id}/abandon")
     def abandon(attempt_id: str, body: Mutation, learner_id: str = learner) -> AbandonView:
         attempt = assessment.abandon(learner_id, body.request_id, attempt_id)
         state = study.resume_session(learner_id, attempt.session_id)
         return AbandonView(attempt=attempt_view(learner_id, attempt), study=study_view(learner_id, state))
 
-    @app.post("/attempts/{attempt_id}/issues")
+    @actions.post("/attempts/{attempt_id}/issues")
     def report_issue(attempt_id: str, body: ReportBody, learner_id: str = learner) -> AssessmentIssueReceipt:
         selection = ReportSelection(item_id=body.item_id, reason=body.reason)
         return assessment.report_issue(learner_id, body.request_id, attempt_id, selection)
 
+    app.include_router(actions)
+    app.include_router(actions, prefix="/actions", include_in_schema=False)
     return app

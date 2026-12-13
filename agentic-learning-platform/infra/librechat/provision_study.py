@@ -5,9 +5,10 @@ import json
 import os
 import secrets
 import urllib.request
+from urllib.parse import urlencode
 from http.cookies import SimpleCookie
 
-from provision_agents import LOGIN_FILE, ROOT, action_functions, call
+from provision_agents import BASE, LOGIN_FILE, ROOT, action_functions, call
 
 LEARNER_API = "http://127.0.0.1:8001"
 AGENT_NAME = "Learning Orchestrator (authenticated study)"
@@ -58,6 +59,8 @@ INSTRUCTIONS = (
     "When the learner explicitly asks to replan, load the active roadmap and use their stated reason. "
     "For a changed goal, first preview the new goal. Once they confirm, call replan_curriculum with "
     "the active version, retry-safe request ID, and exact updated preview ID. Use the active plan after publication. "
+    "When an Action returns an issue, report its reason and available recovery. "
+    "An http_status in the result is the underlying failure status. Do not treat it as success. "
     "Do not ask for a version or session ID you can resolve with these tools. "
     "Show the real pending exercise from the current tool result. An access denial ends that attempt only. "
     "When the learner asks again, including after credentials are refreshed, make a fresh tool call instead "
@@ -118,6 +121,7 @@ def provision_account(username, credentials, password):
     actions = call(client, "GET", "/api/agents/actions", token=token)
     existing = next((a for a in actions if a.get("agent_id") == agent["id"]), None)
     spec = json.loads(ACTION.read_text())
+    spec["paths"] = {f"/actions{path}": methods for path, methods in spec["paths"].items()}
     payload = {"functions": action_functions(spec), "metadata": {
         "domain": spec["servers"][0]["url"], "raw_spec": json.dumps(spec),
         "auth": {"type": "service_http", "authorization_type": "bearer"},
@@ -126,7 +130,8 @@ def provision_account(username, credentials, password):
     if existing is not None:
         payload["action_id"] = existing["action_id"]
     call(client, "POST", f"/api/agents/actions/{agent['id']}", payload, token=token)
-    return {"agent_id": agent["id"]}
+    query = urlencode({"endpoint": "agents", "agent_id": agent["id"]})
+    return {"agent_id": agent["id"], "chat_url": f"{BASE}/c/new?{query}"}
 
 
 def main():
@@ -137,6 +142,7 @@ def main():
         saved[username] = provision_account(username, credentials, accounts[username])
         write_private(AGENTS, saved)
         print(f"Configured private authenticated study agent for {username}")
+        print(f"Open as {username}: {saved[username]['chat_url']}")
 
 
 if __name__ == "__main__":

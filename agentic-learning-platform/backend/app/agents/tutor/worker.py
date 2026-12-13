@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 
 from ...contracts.common import Contract, Issue
 from ...contracts.events import Assistance
@@ -41,6 +41,13 @@ class TurnDraft(Contract):
     advice: AdviceDraft
 
 
+class CoverageGap(Contract):
+    coverage_gap: Literal[True]
+
+
+TeachingDraft = TypeAdapter(TurnDraft | CoverageGap)
+
+
 class GroundedTutor:
     def __init__(self, model: StructuredModel, library: TeachingLibrary):
         self.model = model
@@ -76,18 +83,29 @@ class GroundedTutor:
         if material.status == "unavailable":
             return issue("unavailable", "The teaching library is unavailable. Retry this turn.", retryable=True)
 
-        excerpts = {
-            item.source.source_id: item.permitted_excerpt.strip()
-            for item in material.materials
-            if approved.get(item.source.source_id) == item.source and item.permitted_excerpt
-            and item.permitted_excerpt.strip()
-        }
+        excerpts = {}
+        material_kinds = {}
+        for item in material.materials:
+            source_id = item.source.source_id
+            if approved.get(source_id) != item.source:
+                continue
+            excerpt = (item.permitted_excerpt or "").strip()
+            summary = (item.coverage_summary or "").strip()
+            if excerpt:
+                excerpts[source_id] = excerpt
+                material_kinds[source_id] = "approved excerpt"
+            elif item.coverage_level == "topic" and summary and source_id not in excerpts:
+                excerpts[source_id] = summary
+                material_kinds[source_id] = "approved catalogue summary"
         if material.status != "found" or not excerpts:
-            return issue("target_ungrounded", "Supply relevant approved excerpts for the published objective.")
+            return issue("target_ungrounded", "No approved teaching material matches this objective.")
 
         try:
-            raw = self.model.generate(TEACH_TURN, _model_input(turn, excerpts), TurnDraft.model_json_schema())
-            draft = TurnDraft.model_validate_json(raw)
+            draft_input = {**_model_input(turn, excerpts), "material_kinds": material_kinds}
+            raw = self.model.generate(TEACH_TURN, draft_input, TeachingDraft.json_schema())
+            draft = TeachingDraft.validate_json(raw)
+            if isinstance(draft, CoverageGap):
+                return issue("target_ungrounded", "The approved material does not cover the requested instruction.")
             if any(source_id not in excerpts for source_id in draft.source_ids):
                 raise ValueError("Tutor cited material outside the approved excerpts")
             output = _validated_output(turn, refs.turn_id, draft, tuple(

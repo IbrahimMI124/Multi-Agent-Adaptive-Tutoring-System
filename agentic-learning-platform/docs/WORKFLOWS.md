@@ -6,6 +6,8 @@ The [shared contracts](AGENT-CONTRACTS.md) describe worker data. The routes belo
 
 The demo uses seeded accounts. POST /auth/session signs in and creates an expiring, revocable server session using a same-origin session cookie. DELETE /auth/session signs out and revokes it. Authenticate learner actions, read ownership from the server session, and verify each referenced plan, course, session, attempt, or item. Learner mutations carry a stable request ID. Successful actions and recoverable issues include the next available learner action and, when blocked, a short reason.
 
+LibreChat provisioning adds the `/actions` prefix to the study routes below. Those routes use the same learner authentication and ownership checks. They return expected failures in an Action result with `issue`, `next_action`, and the underlying `http_status`, so LibreChat can show the reason and recovery. Direct API routes return their normal HTTP statuses.
+
 | Action | Route | Expected input and result |
 | --- | --- | --- |
 | `preview_goal` | POST /goal-previews | Original goal and optional clarification. Return a preview ID and milestones or a clarification prompt. |

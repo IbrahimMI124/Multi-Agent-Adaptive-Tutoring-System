@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from pydantic import TypeAdapter
 
 from .agents.assessment.workbench import WorkbenchAssessment
+from .agents.planner.catalogue import MATERIALS
 from .agents.planner.workbench import WorkbenchPlanner
 from .agents.tutor.worker import GroundedTutor
 from .api.learner_app import create_learner_app
@@ -19,8 +20,8 @@ from .services.llm_service import ChatCompletionsModel
 class ApprovedTutorMaterials:
     """Read local material supplied by the Teaching Library maintainer."""
 
-    def __init__(self, path: Path):
-        self.materials = TypeAdapter(dict[str, tuple[Material, ...]]).validate_json(path.read_bytes())
+    def __init__(self, path: Path | None = None):
+        self.materials = TypeAdapter(dict[str, tuple[Material, ...]]).validate_json(path.read_bytes()) if path else {}
         for objective, entries in self.materials.items():
             if not objective.strip() or not entries:
                 raise ValueError("Each Tutor objective in the material file needs an approved excerpt")
@@ -41,6 +42,10 @@ class ApprovedTutorMaterials:
             material for material in self.materials.get(query.topic, ())
             if material.source.source_id in query.source_ids
         )
+        matches += tuple(
+            material for material in MATERIALS
+            if material.source.source_id in query.source_ids and material.coverage_level == "topic"
+        )
         return MaterialResult(status="found" if matches else "insufficient_coverage", materials=matches)
 
 
@@ -48,7 +53,8 @@ def configured_tutor() -> tuple[GroundedTutor, float]:
     timeout = float(os.environ.get("TUTOR_TIMEOUT_SECONDS", "150"))
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("TUTOR_TIMEOUT_SECONDS must be finite and positive")
-    library = ApprovedTutorMaterials(Path(os.environ["TUTOR_MATERIALS"]))
+    materials_path = os.getenv("TUTOR_MATERIALS")
+    library = ApprovedTutorMaterials(Path(materials_path) if materials_path else None)
     model = ChatCompletionsModel(
         os.environ["TUTOR_BASE_URL"], os.environ["TUTOR_MODEL"], os.environ["TUTOR_API_KEY"],
         timeout=timeout, reasoning_effort=os.environ.get("TUTOR_REASONING_EFFORT"),

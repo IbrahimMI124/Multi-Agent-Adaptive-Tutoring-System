@@ -279,6 +279,8 @@ def test_all_workers_share_the_saved_learner_workflow(tmp_path, monkeypatch, ret
 
 def test_missing_published_material_blocks_teaching_and_assessment(tmp_path, monkeypatch):
     configure_workers(tmp_path, monkeypatch, omitted_objective="abstraction")
+    # Model an objective outside the catalogue's teaching coverage.
+    monkeypatch.setattr("app.tutor_runtime.MATERIALS", ())
     model = ScriptedProvider()
     monkeypatch.setattr(httpx, "post", model.respond)
     with TestClient(create_app()) as learner:
@@ -298,6 +300,54 @@ def test_missing_published_material_blocks_teaching_and_assessment(tmp_path, mon
         assert attempt["issue"]["affected_refs"] == ["abstraction"]
         assert not learner.get("/curricula/active").json()["courses"][1]["available"]
     assert model.calls["tutor"] == model.calls["assessment"] == []
+
+
+def test_generated_objective_can_start_without_tutor_material_file(tmp_path, monkeypatch):
+    configure_workers(tmp_path, monkeypatch)
+    monkeypatch.delenv("TUTOR_MATERIALS")
+    route = draft_route()
+    statement = "Explain what callers can rely on when a task tracker changes its storage."
+    route["courses"][0]["objectives"][0]["statement"] = statement
+    monkeypatch.setattr(f"{__name__}.draft_route", lambda: route)
+    model = ScriptedProvider()
+    monkeypatch.setattr(httpx, "post", model.respond)
+
+    with TestClient(create_app()) as learner:
+        sign_in(learner, "learner")
+        preview = post(learner, "/actions/goal-previews", "preview", goal="Software architecture")
+        post(learner, "/actions/curricula", "publish", preview_id=preview["preview_id"])
+        opened = post(learner, "/actions" + ENTRY, "open", start_as_planned=True)
+        path = f"/actions/sessions/{opened['session_id']}/turns"
+        outage = post(learner, path, "start", kind="start")
+        assert outage["http_status"] == 503 and outage["issue"]["retryable"]
+        taught = post(learner, path, "start", kind="start")
+        assert taught["reply"] and taught["source_references"]
+        assert model.calls["tutor"][-1]["objective"]["statement"] == statement
+        assert set(model.calls["tutor"][-1]["material_kinds"].values()) == {"approved catalogue summary"}
+
+
+def test_librechat_actions_preserve_safe_errors_and_ownership(tmp_path, monkeypatch):
+    configure_workers(tmp_path, monkeypatch)
+    model = ScriptedProvider()
+    monkeypatch.setattr(httpx, "post", model.respond)
+    app = create_app()
+    with TestClient(app) as learner, TestClient(app) as other:
+        unauthenticated = other.get("/actions/curricula/active")
+        assert unauthenticated.status_code == 200
+        assert unauthenticated.json()["http_status"] == 401
+        assert other.get("/curricula/active").status_code == 401
+        sign_in(learner, "learner")
+        sign_in(other, "other")
+        preview = post(learner, "/goal-previews", "preview", goal="Software architecture")
+        post(learner, "/curricula", "publish", preview_id=preview["preview_id"])
+        blocked = post(learner, "/actions" + SUCCESSOR, "blocked", start_as_planned=True)
+        assert blocked["http_status"] == 409 and blocked["issue"]["affected_refs"] == ["interface_contracts"]
+        opened = post(learner, ENTRY, "open", start_as_planned=True)
+        path = f"/sessions/{opened['session_id']}"
+        denied = other.get("/actions" + path).json()
+        missing = other.get("/actions/sessions/unknown").json()
+        assert denied == missing and denied["http_status"] == 404
+        assert other.get(path).status_code == 404
 
 
 @pytest.mark.parametrize("overlap", ["unrelated", "same", "shared"])

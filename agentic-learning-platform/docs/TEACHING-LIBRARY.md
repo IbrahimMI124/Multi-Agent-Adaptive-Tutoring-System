@@ -26,6 +26,11 @@ It uses the CMU syllabus for course scope and a [CMU SEI trade-off analysis
 report](https://www.sei.cmu.edu/library/steps-in-an-architecture-tradeoff-analysis-method-quality-attribute-models-and-analysis/)
 for topic-level architecture analysis. The notes describe coverage and
 are supplied in a separate field from permitted excerpts.
+The Tutor can use a topic-level coverage note when the full source reference
+matches a published objective. Exact-objective excerpts take precedence.
+The Tutor limits instruction to the supported concepts and can report
+insufficient coverage. Assessment continues to use its reviewed materials
+for formal items and grading.
 
 For the first two-course demo, use MIT’s course readings for interface specifications and modularity, and Carnegie Mellon’s architecture syllabus to justify outcomes around trade-offs. Select item-level support before generating an assessment. [MIT designing specifications](https://ocw.mit.edu/ans7870/6/6.005/s16/classes/07-designing-specs/) · [MIT abstraction and modularity](https://ocw.mit.edu/ans7870/6/6.005/s16/classes/12-abstract-data-types/) · [CMU architecture syllabus](https://mse.s3d.cmu.edu/0_documents/syllabi/sp2024/17633-sp2024-software-architecures-mseprof.pdf)
 

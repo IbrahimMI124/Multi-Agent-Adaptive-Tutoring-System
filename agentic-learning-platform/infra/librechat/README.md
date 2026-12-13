@@ -30,6 +30,12 @@ and the original demo provisioning, create the two private study agents:
 python infra/librechat/provision_study.py
 ```
 
+Open the private chat URL printed for each learner by `provision_study.py`.
+The URLs are also saved in `.local/study-agents.json` and work for learners
+whose LibreChat role hides the Agent Marketplace. Sign in with the account
+that owns the URL. Rerun provisioning after upgrading the learner API so
+existing agents pick up the Action routes that preserve error details.
+
 Learner A uses the LibreChat sign-in in `.local/workbench-login.json`. Learner B
 uses the separate sign-in in `.local/study-learner-b-login.json`. In either
 account, open **Learning Orchestrator (authenticated study)**. Provisioning binds
@@ -114,11 +120,13 @@ to enable grounded assessment. Workers with no URL use their seed fixtures.
 Each worker's `*_TIMEOUT_SECONDS` defaults to 150 seconds. The Planner
 and Tutor also accept `*_REASONING_EFFORT` on compatible endpoints.
 
-Tutor and Assessment can share `.local/worker-materials/materials.json`.
-The file maps each exact published objective statement to materials whose
-source records match the published references and include permitted excerpts.
-Add material for the selected generated plan before starting its course.
-The service reads the file at startup. Assessment also requires a file-bound
+The Tutor can start with the Planner's approved topic catalogue summaries
+when the published objective cites matching source records. For broader
+coverage or preferred excerpts, set `TUTOR_MATERIALS` to an optional file.
+The service reads configured files at startup.
+
+Assessment uses `.local/worker-materials/materials.json` for permitted excerpts
+matched to exact objective statements and published source records. Assessment also requires a file-bound
 review record by default. Place it in the same directory and set
 `ASSESSMENT_MATERIALS_REVIEW=/run/worker-materials/review.json`.
 See the [review guide](../../validation/REVIEW_GUIDE.md).

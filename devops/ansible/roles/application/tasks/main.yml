@@ -1,6 +1,7 @@
 ---
 - name: Render Kubernetes manifests
-  ansible.builtin.command: kubectl kustomize {{ playbook_dir }}/../k8s/{{ deployment_overlay }}
+  ansible.builtin.command:
+    argv: [kubectl, kustomize, "{{ playbook_dir }}/../k8s/{{ deployment_overlay }}"]
   register: rendered
   changed_when: false
 - name: Apply Kubernetes resources

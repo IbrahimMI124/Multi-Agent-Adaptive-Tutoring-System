@@ -166,6 +166,12 @@ The initial runtime uses a local approved-material file. It requires a permitted
 
 ### Run against a configured model
 
+For courses grounded in the shared Planner catalogue, the Tutor can use the
+approved topic summaries tied to the published sources. An excerpt supplied
+for the exact objective takes precedence. Catalogue summaries support the
+concepts they cover, and the worker returns a grounding issue when it needs
+more material.
+
 From `agentic-learning-platform`, install `backend/requirements-dev.txt`. Set the environment variables below, then start the authenticated learner API.
 
 | Variable | Required value |
@@ -174,7 +180,7 @@ From `agentic-learning-platform`, install `backend/requirements-dev.txt`. Set th
 | `LEARNER_ACCOUNTS` | Path to the local JSON seed account mapping |
 | `TUTOR_BASE_URL` | Base URL of a Chat Completions-compatible endpoint, including its API prefix |
 | `TUTOR_MODEL` and `TUTOR_API_KEY` | Configured model name and endpoint key |
-| `TUTOR_MATERIALS` | Path to JSON mapping each exact published objective statement to a list of [Material records](agentic-learning-platform/backend/app/services/knowledge_service.py). Each record supplies the published `source` and a nonblank `permitted_excerpt`. Use material approved for the objective by the Teaching Library maintainer. |
+| `TUTOR_MATERIALS` | Optional JSON mapping exact published objective statements to [Material records](agentic-learning-platform/backend/app/services/knowledge_service.py). Each record supplies the published `source` and an approved `permitted_excerpt`. |
 | `TUTOR_TIMEOUT_SECONDS` and `TUTOR_REASONING_EFFORT` | Optional endpoint settings. The timeout defaults to 150 seconds. |
 
 ```bash
