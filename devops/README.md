@@ -4,9 +4,9 @@ This directory is a separate deployment layer for the integrated learner API. It
 
 ## Architecture and limitations
 
-GitHub webhook → Jenkins checkout and tests → Docker Hub image tagged with Git commit → Ansible roles → Kubernetes. The learner API uses persistent SQLite, so it runs as **one replica with Recreate**, not HPA or zero-downtime updates. A stateless nginx gateway uses a rolling deployment and HPA (requires metrics-server). The gateway can stay up during a gateway rollout, but requests cannot be served while the learner API is replaced. Achieving whole-application zero downtime or scaling learner APIs requires a concurrency-safe shared database and application changes; these manifests do not claim otherwise.
+GitHub webhook → Jenkins checkout and tests → Docker Hub image tagged with Git commit → Ansible roles → Kubernetes. The learner API uses persistent SQLite, so it runs as **one replica with Recreate**, not HPA or zero-downtime updates. A stateless nginx gateway uses a rolling deployment and HPA (requires metrics-server). The gateway has a short termination drain period during rolling updates, but requests cannot be served while the learner API is replaced. Achieving whole-application zero downtime or scaling learner APIs requires a concurrency-safe shared database and application changes; these manifests do not claim otherwise.
 
-Compose uses Docker GELF logging → Logstash → Elasticsearch → Kibana. Kubernetes uses Filebeat → Logstash → Elasticsearch → Kibana. The Kubernetes demo uses ephemeral Elasticsearch storage and a fixed `spe-devops` namespace filter in Filebeat. Logs are lost when its Elasticsearch pod is replaced. Security is disabled in this isolated ELK demo; never expose it publicly or use this configuration for production. Kubernetes Secrets are not encrypted by this project; enable cluster encryption at rest and RBAC. Vault is optional for secret delivery; the Compose Vault profile is an in-memory, insecure local demonstration only.
+Compose uses Docker GELF logging → Logstash → Elasticsearch → Kibana. Kubernetes uses Filebeat → Logstash → Elasticsearch → Kibana. The Kubernetes demo uses ephemeral Elasticsearch storage; Filebeat filters application logs to its own namespace. Logs are lost when its Elasticsearch pod is replaced. Security is disabled in this isolated ELK demo; never expose it publicly or use this configuration for production. Kubernetes Secrets are not encrypted by this project; enable cluster encryption at rest and RBAC. Vault is optional for secret delivery; the Compose Vault profile is an in-memory, insecure local demonstration only.
 
 ## Local Compose
 
@@ -30,11 +30,25 @@ Open `http://127.0.0.1:18081/docs` and `http://127.0.0.1:15601`. The Kibana setu
 
 Create a private environment file outside the repository with unique `CREDS_KEY` (64 hexadecimal characters), `CREDS_IV` (32 hexadecimal characters), `JWT_SECRET` and `JWT_REFRESH_SECRET`, and set `ALLOW_REGISTRATION=true` only for a trusted local demonstration. Set `LIBRECHAT_ENV_FILE` to the file, then run `docker compose -f devops/compose.yaml --profile ui up -d --build`. Open `http://127.0.0.1:13080`. MongoDB and LibreChat data are stored in dedicated named volumes. MongoDB authentication is disabled in this local-only example; do not expose its internal network to untrusted users.
 
-This starts the UI but does not automatically create the authenticated Orchestrator agent or provision its action and account bindings. The Codex bridge from the existing workbench is not included. A supported model provider and action provisioning are required to use the chat-based study workflow; see the existing workbench instructions. LibreChat account credentials and learner API credentials are distinct.
+Create a LibreChat account and use `python3 devops/scripts/provision-study.py` to bind a private authenticated study agent to an existing learner account. Set `LIBRECHAT_EMAIL`, `LIBRECHAT_PASSWORD`, `LEARNER_USERNAME`, and `LEARNER_PASSWORD` as environment variables for that command; keep them out of shell history and logs. The defaults target the Compose ports above. Set `LIBRECHAT_URL` and `LEARNER_API_URL` for different ports or Kubernetes port-forwards. Select an enabled provider/model with `STUDY_MODEL_PROVIDER` and `STUDY_MODEL` (defaults `openAI` and `gpt-4o-mini`) and configure its API key securely in LibreChat. `LEARNER_ACTION_URL` defaults to the internal Compose/Kubernetes service `http://learner-api:8001`; do not point it at an untrusted server. Rerun the helper to refresh the learner binding after the session expires. LibreChat and learner accounts are distinct; bind only the matching learner's account. The Codex bridge from the existing workbench is not included. Use TLS and appropriate access controls outside an isolated local demo.
+
+For example, in an interactive Bash shell, provide credentials without putting passwords in command history:
+
+```sh
+read -r -p 'LibreChat email: ' LIBRECHAT_EMAIL
+read -r -s -p 'LibreChat password: ' LIBRECHAT_PASSWORD; printf '\n'
+read -r -p 'Learner username: ' LEARNER_USERNAME
+read -r -s -p 'Learner password: ' LEARNER_PASSWORD; printf '\n'
+export LIBRECHAT_EMAIL LIBRECHAT_PASSWORD LEARNER_USERNAME LEARNER_PASSWORD
+python3 devops/scripts/provision-study.py
+unset LIBRECHAT_EMAIL LIBRECHAT_PASSWORD LEARNER_USERNAME LEARNER_PASSWORD
+```
+
+The UI is configured for one LibreChat process so its local scheduler can run. Do not scale it without configuring a supported shared stream store. The optional RAG/file-processing services are not deployed by this stack; document upload and retrieval require additional setup.
 
 ## Kubernetes and Ansible
 
-Provide a cluster, storage provisioner, metrics-server and kubectl context yourself. A combined Kubernetes and ELK demo needs substantial CPU, memory and disk; a 3 GiB test cluster proved insufficient under load on this laptop. Check capacity and Elasticsearch disk watermarks before starting. Review `devops/k8s/base` before deployment. Filebeat reads host container logs for the `spe-devops` namespace, so change its filter when choosing a different namespace. The cluster must permit hostPath and Elasticsearch's kernel requirements; Filebeat reads host logs as root. Image pulls require a reachable registry. No namespace or cluster-wide component is created outside the selected namespace by Ansible.
+Provide a cluster, storage provisioner, metrics-server and kubectl context yourself. A combined Kubernetes and ELK demo needs substantial CPU, memory and disk; a 3 GiB test cluster proved insufficient under load on this laptop. Check capacity and Elasticsearch disk watermarks before starting. Review `devops/k8s/base` before deployment. Filebeat reads host container logs for the namespace where it is deployed and stores its registry in a namespace-specific host directory. Upgrading from the earlier shared registry path can cause existing logs to be read again once. The cluster must permit hostPath and Elasticsearch's kernel requirements; Filebeat reads host logs as root. Image pulls require a reachable registry. No namespace or cluster-wide component is created outside the selected namespace by Ansible.
 
 Create the `learner-accounts` secret with a private JSON file under the exact key `learner-accounts.json`. Optionally create `worker-settings` from an environment file and `worker-materials` with material and review files. Use the worker paths `/run/worker-materials/materials.json` and `/run/worker-materials/review.json` as appropriate.
 
@@ -50,7 +64,7 @@ Use dedicated cluster access with least privilege. `kubectl rollout status` chec
 
 ## Optional Kubernetes UI overlay
 
-Create `librechat-settings` from a private environment file containing `CREDS_KEY`, `CREDS_IV`, `JWT_SECRET`, `JWT_REFRESH_SECRET` and any other needed settings, then deploy with `-e deployment_overlay=ui`. The Compose UI section describes how to generate suitable key sizes. Configure a real model provider and provision the study agent separately. The UI and Mongo use separate persistent volumes and single replicas with Recreate; they are not highly available and will be interrupted during updates. The included MongoDB uses no authentication and is suitable only for an isolated demonstration. Open the UI with `kubectl -n spe-devops port-forward svc/librechat 13080:3080`. The Jenkins pipeline exposes `DEPLOY_UI` to select this overlay once the secret exists.
+Create `librechat-settings` from a private environment file containing `CREDS_KEY`, `CREDS_IV`, `JWT_SECRET`, `JWT_REFRESH_SECRET` and any other needed settings, then deploy with `-e deployment_overlay=ui`. The Compose UI section describes how to generate suitable key sizes. Configure a real model provider and provision the study agent with the helper described in the Compose UI section; port-forward both LibreChat and the learner gateway when running the helper from your laptop. The UI and Mongo use separate persistent volumes and single replicas with Recreate; LibreChat sets `SCHEDULES_SINGLE_PROCESS=true` and must not be scaled without replacing that setting with a supported shared stream store; they are not highly available and will be interrupted during updates. The included MongoDB uses no authentication and is suitable only for an isolated demonstration. Open the UI with `kubectl -n spe-devops port-forward svc/librechat 13080:3080`. The Jenkins pipeline exposes `DEPLOY_UI` to select this overlay once the secret exists.
 
 ## Vault integration
 

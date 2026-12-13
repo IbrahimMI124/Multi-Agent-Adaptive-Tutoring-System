@@ -1,7 +1,7 @@
 filebeat.inputs:
   - type: filestream
     id: kubernetes-containers
-    paths: ["/var/log/containers/learner-api-*_spe-devops_learner-api-*.log", "/var/log/containers/gateway-*_spe-devops_gateway-*.log"]
+    paths: ["/var/log/containers/learner-api-*_${POD_NAMESPACE:?POD_NAMESPACE must be set}_learner-api-*.log", "/var/log/containers/gateway-*_${POD_NAMESPACE:?POD_NAMESPACE must be set}_gateway-*.log"]
     parsers:
       - container: ~
     prospector.scanner.symlinks: true

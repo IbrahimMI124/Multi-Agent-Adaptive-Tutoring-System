@@ -67,6 +67,7 @@ spec:
             - {name: PORT, value: "3080"}
             - {name: MONGO_URI, value: "mongodb://mongodb:27017/LibreChat"}
             - {name: LIBRECHAT_TEMP_CREDENTIALS_PATH, value: "/app/data/.env.temp"}
+            - {name: SCHEDULES_SINGLE_PROCESS, value: "true"}
             - {name: OPENAI_API_KEY, value: user_provided}
           ports: [{containerPort: 3080}]
           readinessProbe: {httpGet: {path: /api/config, port: 3080}, initialDelaySeconds: 10, periodSeconds: 10}

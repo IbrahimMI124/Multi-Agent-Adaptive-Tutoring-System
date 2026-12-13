@@ -48,6 +48,7 @@ services:
       PORT: "3080"
       MONGO_URI: mongodb://mongodb:27017/LibreChat
       LIBRECHAT_TEMP_CREDENTIALS_PATH: /app/data/.env.temp
+      SCHEDULES_SINGLE_PROCESS: "true"
       OPENAI_API_KEY: user_provided
     ports: ["127.0.0.1:${LIBRECHAT_PORT:-13080}:3080"]
     volumes:

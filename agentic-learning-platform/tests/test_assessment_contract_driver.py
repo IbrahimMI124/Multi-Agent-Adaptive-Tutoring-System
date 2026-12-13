@@ -324,8 +324,9 @@ def test_multiobjective_review_handoff_is_scoped_to_active_objective(tmp_path):
         answers = [{'item_id': item['id'], 'text': '', 'working': ''} for item in attempt['presentation']['items']]
         grade = post(learner, '/attempts/' + attempt['attempt_id'] + '/submission', request_id='submit', answers=answers)
         import sqlite3
+        from contextlib import closing
         from app.orchestrator.orchestrator import TeachingSession
-        with sqlite3.connect(tmp_path / 'multi.sqlite') as database:
+        with closing(sqlite3.connect(tmp_path / 'multi.sqlite')) as database:
             raw = database.execute('SELECT session_json FROM study_sessions WHERE session_id=?', (state['session_id'],)).fetchone()[0]
         restored = TeachingSession.model_validate_json(raw)
         assert set(restored.remediation_feedback_by_objective) == {'spec_parts', 'abstraction'}
