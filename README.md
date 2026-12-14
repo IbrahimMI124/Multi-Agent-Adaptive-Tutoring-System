@@ -1,20 +1,171 @@
 # Multi-Agent Adaptive Tutoring System
 
-A course project that turns a free-form goal into a university-grounded curriculum, then adapts instruction and assessment as the learner progresses.
+A learning goal is only the beginning of a learning journey. This project turns that goal into a structured curriculum, supports objective-by-objective study, and uses assessment feedback to guide review and progression. It combines a modular multi-agent tutoring application with an automated DevOps pipeline for building, deploying and observing the system.
 
-## Active specifications
+Developed as the **CSE 816 Software Production Engineering final project** at IIIT Bangalore by Ayush Mishra (IMT2023129), Mohammed Ibrahim (IMT2023112), and Kartikeya Dimri (IMT2023126).
+
+> **Which branch should I use?** This `main` branch contains the shared application and project specifications. The integrated DevOps implementation, Jenkins pipeline, deployment manifests and the local Docker demo are on [`devops-tested`](https://github.com/IbrahimMI124/Multi-Agent-Adaptive-Tutoring-System/tree/devops-tested). The DevOps commands below apply to that branch; the `devops/` directory and `Jenkinsfile` are not present on `main`.
+
+## What the system does
+
+1. **Understand a goal:** the learner describes what they want to study and reviews a proposed direction.
+2. **Create a roadmap:** the Planner builds a curriculum of courses, objectives, prerequisites and supporting sources.
+3. **Study interactively:** the learner enters an available course, optionally completes a familiarity check, and works with the Tutor on assigned objectives.
+4. **Assess and improve:** the Assessment Engine prepares and grades scoped attempts. Feedback can lead to targeted review and a follow-up verification.
+5. **Track progress:** the Orchestrator stores learner-specific sessions, assessment evidence and curriculum versions, enabling learners to resume and unlock subsequent work when prerequisites are satisfied.
+
+The application supports deterministic fixtures for repeatable development and tests, alongside configurable model-backed workers. Search-backed planning and tutoring can use discovered sources; formal assessment materials follow a separate review process.
+
+## Application architecture
+
+```text
+Learner
+   │
+   ▼
+LibreChat study agent ── authenticated action ──► FastAPI learner API
+                                                   │
+                                                   ▼
+                             SQLite ◄── Learning Orchestrator
+                        learner state    /        │         \
+                                        ▼         ▼          ▼
+                                     Planner    Tutor    Assessment
+                                        │         │          │
+                                        └── source and model adapters ──┘
+```
+
+The **Orchestrator** owns the learner workflow, saved state and progression decisions. The **Planner** proposes a source-linked curriculum; the **Tutor** handles lessons and practice; the **Assessment Engine** provides scoped questions, grading and feedback. Workers communicate through shared contracts, while learner identity and ownership are checked at the API boundary.
+
+These are logical agent responsibilities in a modular Python application. Supporting services such as LibreChat, MongoDB, the gateway and the logging stack run in separate containers; the agents should not be assumed to be independently deployed microservices.
+
+## DevOps architecture
+
+The deployment layer on `devops-tested` automates the release path:
+
+```text
+GitHub push → Jenkins checkout → application and DevOps tests
+            → deployment configuration checks → Docker build and image tests
+            → Docker Hub (commit-tagged image) → Ansible roles → Kubernetes
+
+Kubernetes application logs → Filebeat → Logstash → Elasticsearch → Kibana
+Local Docker Compose logs    → GELF    → Logstash → Elasticsearch → Kibana
+```
+
+- **Git and GitHub:** source control, branch-based collaboration and push events.
+- **Jenkins:** webhook-triggered pipeline, automated tests, image creation, registry publication and deployment; email notifications are available when configured.
+- **Docker and Docker Compose:** a containerized learner API and a reproducible local stack, with an optional LibreChat UI profile.
+- **Docker Hub:** commit-derived image tags that connect a deployment to its source revision. The demo image is available at [`ibrahimmi124/spe-adaptive-tutoring`](https://hub.docker.com/r/ibrahimmi124/spe-adaptive-tutoring).
+- **Ansible:** separate roles for prerequisites, namespace, secrets and application deployment.
+- **Kubernetes:** learner API deployment, Nginx gateway, health probes and a gateway Horizontal Pod Autoscaler configured for 2–5 replicas.
+- **Vault:** optional import of demo learner and worker settings into Kubernetes Secrets.
+- **ELK:** central log collection and search with a provisioned Kibana application dashboard.
+
+The gateway supports rolling updates and autoscaling. The learner API currently uses one SQLite-backed replica with a `Recreate` deployment, so replacing it can briefly interrupt requests. Shared persistence and a tested multi-replica API would be needed for application-wide zero-downtime updates.
+
+## Repository structure
+
+The core directories below are present on `main`. Entries marked **devops-tested** are available on that branch.
+
+```text
+.
+├── README.md                        # Project overview
+├── LEARNING_ORCHESTRATOR.md         # Orchestrator specification
+├── LEARNING_PLANNER.md              # Planner specification
+├── TUTOR.md                         # Tutor specification
+├── ASSESSMENT.md                    # Assessment specification
+├── agentic-learning-platform/
+│   ├── backend/
+│   │   ├── app/
+│   │   │   ├── agents/              # Planner, Tutor, Assessment and context
+│   │   │   ├── api/                 # Learner API and action routes
+│   │   │   ├── contracts/           # Shared typed contracts
+│   │   │   ├── db/                  # Persistence and repositories
+│   │   │   ├── orchestrator/        # Curriculum, study and assessment workflows
+│   │   │   └── services/            # Supporting application services
+│   │   └── requirements*.txt        # Runtime and development dependencies
+│   ├── docs/                        # Architecture, requirements and workflows
+│   ├── infra/librechat/             # Local LibreChat workbench and provisioning
+│   ├── tests/                       # Application and integration tests
+│   └── validation/                  # Assessment review and evaluation material
+├── english/                         # English descriptions of project components
+├── Jenkinsfile                      # CI/CD pipeline                  [devops-tested]
+├── devops/                          # Deployment and operations      [devops-tested]
+│   ├── ansible/                     # Modular deployment roles
+│   ├── compose.yaml                 # Local application and ELK stack
+│   ├── docker/                      # Application image and settings
+│   ├── k8s/                         # Kubernetes bases and overlays
+│   ├── scripts/                     # Provisioning and verification helpers
+│   └── tests/                       # DevOps test suite
+├── script.sh                        # Local demo startup helper     [devops-tested]
+├── k8s-demo.py                      # Kubernetes demonstration       [devops-tested]
+└── kubernetes-demo.md               # Kubernetes demo instructions   [devops-tested]
+```
+
+## Run the local Docker demo
+
+The following uses the integrated `devops-tested` branch. It starts the learner API, gateway, LibreChat, MongoDB and the local ELK stack. Docker Engine, Docker Compose v2, Python 3, sufficient disk space and approximately **6 GiB of spare RAM** are recommended. Elasticsearch may require appropriate host settings; see the [deployment guide](https://github.com/IbrahimMI124/Multi-Agent-Adaptive-Tutoring-System/blob/devops-tested/devops/README.md).
+
+```bash
+git clone https://github.com/IbrahimMI124/Multi-Agent-Adaptive-Tutoring-System.git
+cd Multi-Agent-Adaptive-Tutoring-System
+git switch devops-tested
+
+# Run this in your shell so the generated configuration paths remain available.
+source script.sh
+```
+
+The startup helper creates a private temporary directory, generates local learner credentials and LibreChat secrets, then runs Docker Compose. It is intended for a fresh local demonstration. Re-running it generates new credentials; keep the same environment and files for the running stack. Review the script and existing Compose resources before running it on a machine with an existing `spe-devops` project.
+
+| Service | Local URL |
+| --- | --- |
+| LibreChat | [http://127.0.0.1:13080](http://127.0.0.1:13080) |
+| Learner API documentation | [http://127.0.0.1:18081/docs](http://127.0.0.1:18081/docs) |
+| Kibana dashboard | [http://127.0.0.1:15601](http://127.0.0.1:15601) |
+
+Register a local LibreChat account. LibreChat and the learner API use **separate accounts**; the generated `learner_a` account is not a LibreChat login. After registering, connect your LibreChat account to the learner API:
+
+```bash
+read -r -p 'LibreChat email: ' LIBRECHAT_EMAIL
+read -r -s -p 'LibreChat password: ' LIBRECHAT_PASSWORD; printf '\n'
+export LIBRECHAT_EMAIL LIBRECHAT_PASSWORD
+export LEARNER_USERNAME=learner_a
+export LEARNER_PASSWORD="$(python3 -c 'import json, os; print(json.load(open(os.environ["LEARNER_ACCOUNTS_FILE"]))["learner_a"])')"
+python3 devops/scripts/provision-study.py
+unset LIBRECHAT_EMAIL LIBRECHAT_PASSWORD LEARNER_USERNAME LEARNER_PASSWORD
+```
+
+Refresh LibreChat and select **Learning Orchestrator (authenticated study)**. A configured model provider is required for conversational responses; OpenAI API access and billing are separate from a ChatGPT subscription. The standard learner workers use fixtures unless model-backed settings are supplied. For the seeded fixture, try **“Learn software architecture.”** See the [LibreChat workbench guide](agentic-learning-platform/infra/librechat/README.md) and [DevOps deployment guide](https://github.com/IbrahimMI124/Multi-Agent-Adaptive-Tutoring-System/blob/devops-tested/devops/README.md) for provider configuration, model-backed workers and reviewed assessment materials.
+
+## Testing and validation
+
+Run the application tests from the repository root on the branch you wish to verify:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r agentic-learning-platform/backend/requirements-dev.txt
+(cd agentic-learning-platform && PYTHONPATH=backend ../.venv/bin/python -m pytest -q)
+```
+
+On `devops-tested`, also run:
+
+```bash
+.venv/bin/python -m pytest -q devops/tests
+LEARNER_ACCOUNTS_FILE=/dev/null docker compose -f devops/compose.yaml config --quiet
+kubectl kustomize devops/k8s/base >/dev/null
+ansible-playbook -i devops/ansible/inventory.ini devops/ansible/site.yml --syntax-check
+```
+
+A local verification of `devops-tested` at commit `cacbbb7` passed **225 application tests and 19 DevOps tests**. The earlier recorded Jenkins demo at `f3fc66d5df48` ran the application, DevOps and image-based suites, published an image, and deployed it through Ansible. See the [demo handoff](https://github.com/IbrahimMI124/Multi-Agent-Adaptive-Tutoring-System/blob/devops-tested/devops/DEMO-HANDOFF.md) for the evidence, exact scope and observed rollout interruption.
+
+## Documentation
 
 - [Architecture and MVP decisions](agentic-learning-platform/docs/ARCHITECTURE.md)
 - [Requirements and assessment policy](agentic-learning-platform/docs/REQUIREMENTS.md)
-- [Research basis for teaching and assessment](agentic-learning-platform/docs/PEDAGOGY-AND-ASSESSMENT.md)
-- [Shared agent contracts](agentic-learning-platform/docs/AGENT-CONTRACTS.md)
-- [Workflows and API](agentic-learning-platform/docs/WORKFLOWS.md)
-- [MVP data schema](agentic-learning-platform/docs/DATABASE-SCHEMA.md)
-- [Planner](LEARNING_PLANNER.md), [Orchestrator](LEARNING_ORCHESTRATOR.md), [Tutor](TUTOR.md), and [Assessment](ASSESSMENT.md)
-- [Learning Context](agentic-learning-platform/backend/app/agents/learning_context/AGENT.md) and [Teaching Library](agentic-learning-platform/docs/TEACHING-LIBRARY.md)
+- [Agent contracts](agentic-learning-platform/docs/AGENT-CONTRACTS.md)
+- [Learner workflows and API](agentic-learning-platform/docs/WORKFLOWS.md)
+- [Database schema](agentic-learning-platform/docs/DATABASE-SCHEMA.md)
+- [Teaching library](agentic-learning-platform/docs/TEACHING-LIBRARY.md)
+- [Assessment review guide](agentic-learning-platform/validation/REVIEW_GUIDE.md)
+- [DevOps deployment guide](https://github.com/IbrahimMI124/Multi-Agent-Adaptive-Tutoring-System/blob/devops-tested/devops/README.md)
+- [Kubernetes scaling and rollout demonstration](https://github.com/IbrahimMI124/Multi-Agent-Adaptive-Tutoring-System/blob/devops-tested/kubernetes-demo.md)
 
-The implementation directory contains the project scaffold. The [integration acceptance cases](agentic-learning-platform/docs/REQUIREMENTS.md#integration-acceptance) define the first executable slice.
-
-The [primitive LibreChat workbench](agentic-learning-platform/infra/librechat/README.md) runs four replaceable demo agents and a deterministic two-course workflow stub for team development.
-
-The [documentation audit](DOCUMENTATION_REVIEW.md), [previous issue register](review.txt), and [raw design transcript](transcript_temp.txt) record the earlier design. The active specifications above govern implementation.
+The included Vault and ELK configurations are intended for an isolated local demonstration. Keep credentials out of the repository and configure appropriate access controls before exposing services beyond a trusted environment.
