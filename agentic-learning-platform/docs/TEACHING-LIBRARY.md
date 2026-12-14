@@ -5,10 +5,13 @@ The library supplies reusable, traceable educational material to Planner, Tutor,
 ## Lookup and admission
 
 - Query with subject tags, objective or topic, required depth, and optional source IDs. The library returns approved references, relevant sections, permitted excerpts when available, and a result of found, insufficient coverage, or unavailable.
-- Use cached approved material first. When coverage is insufficient, the service may retrieve from approved university source locations. A maintainer approves new source locations and entries before they serve as academic evidence.
+- Use dynamic search for model-backed planning. Give priority 1 to university material, open textbooks, and recognized academic publishers. Give priority 2 to substantive educational websites, documentation, and other relevant web results. Relevance to the objective takes precedence over rank. Publisher domains help prioritize results and do not independently verify quality or coverage.
+- For formal assessment use reviewed material with permitted excerpts. Search snippets support planning and grounded teaching only.
 - Retain the approved version and its locator. Mark broken links or changed content for review. Serve a cached excerpt if its recorded approval and permissions still apply.
 - Start with official university catalogs, syllabi, open courseware, and faculty-published course material hosted or endorsed by an approved university. Use an accessible textbook section through those sources when it meets the same checks. Treat course descriptions as evidence for course scope and use topic-level sources for teaching claims or answer keys.
 - Keep generated reusable exercises or examples linked to their approved sources and identified as generated. A maintainer can review and admit them as teaching practice. University requirements and explanations trace to their original materials.
+
+The workbench queries a trusted SearXNG JSON endpoint at publication and replanning. It sends a bounded query based on the goal and accepted direction. It saves citations with the published plan. The Tutor can retrieve snippets again for those exact cited URLs using the current objective, with reviewed excerpts taking precedence. Workers see only the search result text and never follow result URLs. A search outage remains retryable. An empty result set or insufficient objective-level text blocks publication or grounded teaching. The ranking and result limits are implementation choices, not measures of educational effectiveness. [SearXNG search API](https://docs.searxng.org/dev/search_api.html)
 
 ## Records and provenance
 
@@ -18,7 +21,7 @@ Assessment preparation saves the permitted material needed for offline scoring o
 
 ## Initial source set
 
-The Planner catalogue has brief paraphrased coverage notes for MIT readings
+The software architecture fixture catalogue has brief paraphrased coverage notes for MIT readings
 on [Specifications](https://ocw.mit.edu/ans7870/6/6.005/s16/classes/06-specifications/specs/),
 [Designing Specifications](https://ocw.mit.edu/ans7870/6/6.005/s16/classes/07-designing-specs/),
 and [Abstract Data Types](https://ocw.mit.edu/ans7870/6/6.005/s16/classes/12-abstract-data-types/).

@@ -107,6 +107,7 @@ then run these commands from the project directory:
     PLANNER_MODEL=gpt-6.2-sol \
     PLANNER_REASONING_EFFORT=low \
     PLANNER_API_KEY="$(sed -n 's/^CODEX_BRIDGE_KEY=//p' .env)" \
+    TEACHING_SEARCH_URL=http://search-host:8080/search \
     docker compose up -d --no-deps --force-recreate learner-api
 )
 python infra/librechat/provision_study.py
@@ -119,6 +120,12 @@ each worker. In the same Compose invocation, set `TUTOR_BASE_URL`,
 to enable grounded assessment. Workers with no URL use their seed fixtures.
 Each worker's `*_TIMEOUT_SECONDS` defaults to 150 seconds. The Planner
 and Tutor also accept `*_REASONING_EFFORT` on compatible endpoints.
+
+Set `TEACHING_SEARCH_URL` to the JSON search endpoint of a trusted SearXNG
+instance reachable from the learner container. The model-backed Planner
+searches for the selected goal and direction when publishing. It prioritizes
+university and textbook sources and fills gaps with relevant educational sites
+or documentation. [SearXNG search API](https://docs.searxng.org/dev/search_api.html)
 
 The Tutor can start with the Planner's approved topic catalogue summaries
 when the published objective cites matching source records. For broader

@@ -20,7 +20,7 @@ DEMO_GOAL = re.compile(
 DEMO_SCOPE_ISSUE = Issue(
     code="insufficient_coverage",
     reason="The default demo Planner only covers software architecture foundations. "
-           "Try “Learn software architecture” or ask the operator to configure a Planner with approved material for your topic.",
+           "Try “Learn software architecture” or ask the operator to enable model-backed planning with web search.",
 )
 
 

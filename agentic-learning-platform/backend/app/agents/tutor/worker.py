@@ -76,7 +76,7 @@ class GroundedTutor:
         try:
             material = self.library.lookup(MaterialQuery(
                 subject_tags=objective.topic_ids, topic=objective.statement, depth=objective.depth,
-                source_ids=tuple(approved),
+                source_ids=tuple(approved), source_references=tuple(approved.values()),
             ))
         except (TimeoutError, OSError):
             return issue("unavailable", "The teaching library is unavailable. Retry this turn.", retryable=True)
@@ -96,7 +96,9 @@ class GroundedTutor:
                 material_kinds[source_id] = "approved excerpt"
             elif item.coverage_level == "topic" and summary and source_id not in excerpts:
                 excerpts[source_id] = summary
-                material_kinds[source_id] = "approved catalogue summary"
+                material_kinds[source_id] = (
+                    "web search excerpt" if item.material_kind == "web_snippet" else "approved catalogue summary"
+                )
         if material.status != "found" or not excerpts:
             return issue("target_ungrounded", "No approved teaching material matches this objective.")
 

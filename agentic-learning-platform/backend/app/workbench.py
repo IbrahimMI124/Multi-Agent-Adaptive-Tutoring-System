@@ -7,7 +7,6 @@ from pathlib import Path
 from .agents.assessment.agent import AssessmentEngine
 from .agents.assessment.workbench import WorkbenchAssessment
 from .agents.planner.agent import Planner
-from .agents.planner.catalogue import ARCHITECTURE_CATALOGUE, ArchitectureCatalogue
 from .agents.planner.workbench import WorkbenchPlanner
 from .agents.planner.worker import GroundedPlanner
 from .agents.tutor.agent import Tutor
@@ -16,6 +15,7 @@ from .api.learner_app import create_learner_app
 from .assessment_runtime import configured_assessment
 from .db.database import OrchestratorDatabase
 from .services.llm_service import ChatCompletionsModel
+from .services.web_teaching_library import SEARCH_BUDGET, WebTeachingLibrary
 from .tutor_runtime import configured_tutor
 
 
@@ -27,7 +27,9 @@ def configured_planner(base_url: str) -> tuple[GroundedPlanner, float]:
         base_url, os.environ["PLANNER_MODEL"], os.environ["PLANNER_API_KEY"], timeout=timeout,
         reasoning_effort=os.getenv("PLANNER_REASONING_EFFORT"),
     )
-    return GroundedPlanner(model, ArchitectureCatalogue(), ARCHITECTURE_CATALOGUE), timeout
+    search_url = os.getenv("TEACHING_SEARCH_URL")
+    library = WebTeachingLibrary(search_url) if search_url else None
+    return GroundedPlanner(model, library), timeout
 
 
 def create_app():
@@ -38,12 +40,13 @@ def create_app():
     assessment: AssessmentEngine = WorkbenchAssessment()
     planner_lease = None
     worker_lease = 30.0
+    search_budget = SEARCH_BUDGET if os.getenv("TEACHING_SEARCH_URL") else 0
     if base_url := os.getenv("PLANNER_BASE_URL"):
         planner, timeout = configured_planner(base_url)
-        planner_lease = timeout + 10
+        planner_lease = timeout + search_budget + 10
     if os.getenv("TUTOR_BASE_URL"):
         tutor, timeout = configured_tutor()
-        worker_lease = max(worker_lease, timeout + 10)
+        worker_lease = max(worker_lease, timeout + search_budget + 10)
     if os.getenv("ASSESSMENT_BASE_URL"):
         assessment, timeout = configured_assessment()
         worker_lease = max(worker_lease, timeout + 10)

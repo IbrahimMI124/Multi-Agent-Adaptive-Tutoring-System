@@ -15,12 +15,14 @@ from .api.learner_app import create_learner_app
 from .db.database import OrchestratorDatabase
 from .services.knowledge_service import Material, MaterialQuery, MaterialResult
 from .services.llm_service import ChatCompletionsModel
+from .services.web_teaching_library import SEARCH_BUDGET, WebTeachingLibrary
 
 
 class ApprovedTutorMaterials:
     """Read local material supplied by the Teaching Library maintainer."""
 
-    def __init__(self, path: Path | None = None):
+    def __init__(self, path: Path | None = None, web: WebTeachingLibrary | None = None):
+        self.web = web
         self.materials = TypeAdapter(dict[str, tuple[Material, ...]]).validate_json(path.read_bytes()) if path else {}
         for objective, entries in self.materials.items():
             if not objective.strip() or not entries:
@@ -46,6 +48,16 @@ class ApprovedTutorMaterials:
             material for material in MATERIALS
             if material.source.source_id in query.source_ids and material.coverage_level == "topic"
         )
+        if self.web is not None and any(ref.source_id.startswith("web-") for ref in query.source_references):
+            remaining = set(query.source_ids) - {material.source.source_id for material in matches}
+            if remaining:
+                discovered = self.web.lookup(query.model_copy(update={
+                    "source_ids": tuple(source_id for source_id in query.source_ids if source_id in remaining),
+                    "source_references": tuple(ref for ref in query.source_references if ref.source_id in remaining),
+                }))
+                if not matches:
+                    return discovered
+                matches += discovered.materials
         return MaterialResult(status="found" if matches else "insufficient_coverage", materials=matches)
 
 
@@ -54,7 +66,11 @@ def configured_tutor() -> tuple[GroundedTutor, float]:
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("TUTOR_TIMEOUT_SECONDS must be finite and positive")
     materials_path = os.getenv("TUTOR_MATERIALS")
-    library = ApprovedTutorMaterials(Path(materials_path) if materials_path else None)
+    search_url = os.getenv("TEACHING_SEARCH_URL")
+    library = ApprovedTutorMaterials(
+        Path(materials_path) if materials_path else None,
+        web=WebTeachingLibrary(search_url) if search_url else None,
+    )
     model = ChatCompletionsModel(
         os.environ["TUTOR_BASE_URL"], os.environ["TUTOR_MODEL"], os.environ["TUTOR_API_KEY"],
         timeout=timeout, reasoning_effort=os.environ.get("TUTOR_REASONING_EFFORT"),
@@ -68,5 +84,5 @@ def create_app():
     database = OrchestratorDatabase(Path(os.environ["LEARNER_DB"]))
     return create_learner_app(
         database, accounts, WorkbenchPlanner(), tutor, WorkbenchAssessment(),
-        worker_lease_seconds=timeout + 10,
+        worker_lease_seconds=timeout + (SEARCH_BUDGET if os.getenv("TEACHING_SEARCH_URL") else 0) + 10,
     )

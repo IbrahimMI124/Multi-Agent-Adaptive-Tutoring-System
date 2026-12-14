@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import learner_app
-from app.agents.planner.catalogue import MATERIALS
+from app.agents.planner.catalogue import ARCHITECTURE_CATALOGUE, MATERIALS, ArchitectureCatalogue
 from app.assessment_demo import DEMO_EXCERPTS
 from app.seed_curriculum import PROPOSAL
 from app.workbench import create_app
@@ -57,6 +57,18 @@ def configure_workers(tmp_path, monkeypatch, *, omitted_objective=None):
         monkeypatch.setenv(f"{role}_BASE_URL", "http://model.test/v1")
         monkeypatch.setenv(f"{role}_API_KEY", "fixture")
         monkeypatch.setenv(f"{role}_MODEL", role.lower())
+    # These fixtures exercise existing courses with pinned formal assessment sources.
+    # The live search path uses a separate integration test.
+    class FixtureSearch:
+        def __init__(self, endpoint):
+            pass
+
+        def lookup(self, query):
+            fixture = ARCHITECTURE_CATALOGUE.model_copy(update={"source_ids": query.source_ids})
+            return ArchitectureCatalogue().lookup(fixture)
+
+    monkeypatch.setenv("TEACHING_SEARCH_URL", "http://search.test/search")
+    monkeypatch.setattr("app.workbench.WebTeachingLibrary", FixtureSearch)
 
 
 def test_default_planner_reports_unsupported_goals_through_librechat_actions(tmp_path, monkeypatch):
@@ -89,6 +101,83 @@ def test_default_planner_reports_unsupported_goals_through_librechat_actions(tmp
         assert [course["course"]["title"] for course in roadmap["courses"]] == [
             "Interface Contracts", "Architecture Choices",
         ]
+
+
+def test_web_discovery_publishes_and_starts_tutoring_on_a_new_topic(tmp_path, monkeypatch):
+    accounts = tmp_path / "web-accounts.json"
+    accounts.write_text(json.dumps({"learner": "synthetic"}))
+    monkeypatch.setenv("LEARNER_ACCOUNTS", str(accounts))
+    monkeypatch.setenv("LEARNER_DB", str(tmp_path / "web-learner.db"))
+    monkeypatch.setenv("TEACHING_SEARCH_URL", "http://search.test/search")
+    monkeypatch.delenv("ASSESSMENT_BASE_URL", raising=False)
+    monkeypatch.delenv("TUTOR_MATERIALS", raising=False)
+    for role in ("PLANNER", "TUTOR"):
+        monkeypatch.setenv(f"{role}_BASE_URL", "http://model.test/v1")
+        monkeypatch.setenv(f"{role}_API_KEY", "fixture")
+        monkeypatch.setenv(f"{role}_MODEL", role.lower())
+
+    lecture = "https://cs.example.edu/lectures/quantization"
+    tutorial = "https://framework.example.org/docs/quantization"
+    searches = []
+
+    def search(url, *, params, timeout):
+        assert url == "http://search.test/search"
+        assert params["format"] == "json"
+        assert "quantization" in params["q"].lower()
+        searches.append(params["q"])
+        return httpx.Response(200, request=httpx.Request("GET", url), json={"results": [
+            {"url": tutorial, "title": "Quantization tutorial", "content": "Compare peak memory before and after quantization."},
+            {"url": lecture, "title": "Quantization lecture", "content": "Map weights to fewer bits using a scale."},
+            {"url": lecture + "#intro", "title": "Duplicate", "content": "Another snippet for the same lecture."},
+            {"url": "http://127.0.0.1/admin", "title": "Local", "content": "Ignore this result."},
+        ]})
+
+    def model(url, **kwargs):
+        request = kwargs["json"]
+        payload = json.loads(request["messages"][1]["content"])
+        if request["model"] == "tutor":
+            assert len(payload["materials"]) == 1
+            assert set(payload["material_kinds"].values()) == {"web search excerpt"}
+            draft = {"reply": "Quantization represents weights using fewer bits.",
+                     "source_ids": list(payload["materials"]),
+                     "advice": {"action": "continue", "reason": "Practise the concept."}}
+        elif "materials" not in payload:
+            assert "architecture" not in payload["source_scope"].lower()
+            draft = {"interpreted_direction": "Compare quantization for small language models",
+                     "milestones": ["Explain weight quantization"]}
+        else:
+            top, fallback = payload["materials"]
+            assert (top["source_priority"], fallback["source_priority"]) == (1, 2)
+            assert top["institution"] == "cs.example.edu"
+            course = draft_route()["courses"][0]
+            course["title"] = "Small Language Model Quantization"
+            course["outcomes"][0]["statement"] = "Explain weight quantization"
+            course["topics"][0]["title"] = "Weight quantization"
+            course["objectives"] = course["objectives"][:1]
+            course["objectives"][0]["statement"] = "Explain weight quantization"
+            for record in (course, *course["topics"], *course["objectives"]):
+                record["source_ids"] = [top["source_id"]]
+            draft = {"courses": [course], "milestones": [
+                {"id": "quantization", "description": "Explain weight quantization", "course_ids": [course["id"]]},
+            ]}
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "choices": [{"message": {"content": json.dumps(draft)}}],
+        })
+
+    monkeypatch.setattr(httpx, "get", search)
+    monkeypatch.setattr(httpx, "post", model)
+    with TestClient(create_app()) as learner:
+        sign_in(learner, "learner")
+        preview = post(learner, "/actions/goal-previews", "web-preview", goal="Plan for small language models")
+        assert searches == []
+        roadmap = post(learner, "/actions/curricula", "web-publish", preview_id=preview["preview_id"])
+        course = roadmap["courses"][0]["course"]
+        assert course["objectives"][0]["sources"][0]["url"] == lecture
+        opened = post(learner, f"/actions/curricula/1/courses/{course['id']}/sessions", "web-open", start_as_planned=True)
+        taught = post(learner, f"/actions/sessions/{opened['session_id']}/turns", "web-start", kind="start")
+        assert taught["source_references"][0]["url"] == lecture
+        assert len(searches) == 3
+        assert searches[-1].startswith("site:cs.example.edu ")
 
 
 def assessment_draft(payload):
@@ -430,15 +519,18 @@ def test_assessment_checks_prompt_history_for_each_items_objectives(tmp_path, mo
         assert "prior_prompts_by_objective" not in model.calls["assessment"][-1]["exclusions"]
 
 
-@pytest.mark.parametrize(("enabled", "expected_leases"), [
-    ((), [30]),
-    (("planner",), [30, 70]),
-    (("tutor",), [50]),
-    (("assessment",), [65]),
-    (("planner", "tutor", "assessment"), [65, 70]),
+@pytest.mark.parametrize(("enabled", "search", "expected_leases"), [
+    ((), False, [30]),
+    (("planner",), True, [30, 78]),
+    (("tutor",), True, [58]),
+    (("assessment",), True, [65]),
+    (("planner", "tutor", "assessment"), True, [65, 78]),
+    (("planner", "tutor", "assessment"), False, [65, 70]),
 ])
-def test_worker_deadlines_preserve_standalone_and_combined_runtime(tmp_path, monkeypatch, enabled, expected_leases):
+def test_worker_deadlines_preserve_standalone_and_combined_runtime(tmp_path, monkeypatch, enabled, search, expected_leases):
     configure_workers(tmp_path, monkeypatch)
+    if not search:
+        monkeypatch.delenv("TEACHING_SEARCH_URL")
     for role in ("planner", "tutor", "assessment"):
         if role not in enabled:
             monkeypatch.delenv(f"{role.upper()}_BASE_URL")

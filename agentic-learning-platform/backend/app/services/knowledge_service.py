@@ -11,6 +11,7 @@ class MaterialQuery(Contract):
     topic: str
     depth: Depth
     source_ids: tuple[str, ...] = ()
+    source_references: tuple[SourceReference, ...] = ()
 
 
 class Material(Contract):
@@ -19,6 +20,8 @@ class Material(Contract):
     version_fingerprint: str | None = None
     coverage_summary: str | None = None
     coverage_level: Literal["course", "topic"] = "topic"
+    source_priority: Literal[1, 2] = 1
+    material_kind: Literal["catalogue", "web_snippet"] = "catalogue"
 
 
 class MaterialResult(Contract):

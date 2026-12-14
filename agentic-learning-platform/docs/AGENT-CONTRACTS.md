@@ -49,8 +49,10 @@ or invalid recommendations use the standard review assignment.
 
 The model-backed Planner resolves its private draft's source IDs through the
 Teaching Library before returning public source references. Library results
-can provide a paraphrased `coverage_summary` and `coverage_level` for course
-or topic material. Use topic-level material for objective and topic coverage.
+identify academic and textbook matches as priority 1 and educational web
+matches as priority 2. Use directly relevant topic-level evidence for objective
+and topic coverage. Search snippets are usable for planning and tutoring. Formal
+assessment still requires approved material under its review policy.
 
 ## Tutor action
 

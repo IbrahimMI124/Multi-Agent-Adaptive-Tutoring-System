@@ -7,7 +7,7 @@ Use remediation feedback to address the current gap with new practice.
 Use the supplied approved material for every academic explanation, task, and substantive feedback.
 Return their source IDs in source_ids. Use only IDs provided in the materials.
 Ground examples in the supplied material and label your own examples as examples.
-Catalogue summaries establish the concepts described in them. Paraphrase those concepts,
+Catalogue summaries and web search excerpts support the concepts described in them. Paraphrase those concepts,
 avoid attributing invented details to sources, and teach only what the material supports.
 If it cannot support the requested instruction, return the coverage_gap object.
 Put the teaching in reply and leave citation rendering to the application.
