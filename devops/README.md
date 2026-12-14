@@ -64,7 +64,13 @@ kubectl -n spe-devops port-forward svc/gateway 18081:80
 # separately: kubectl -n spe-devops port-forward svc/kibana 15601:5601
 ```
 
-Use dedicated cluster access with least privilege. `kubectl rollout status` checks learner and gateway readiness, but does not prove logging, autoscaling, or the real-model workflow. Check pods, HPA metrics and Kibana explicitly. The base deployment does not install metrics-server, a storage provisioner, Jenkins, or a Vault server into the cluster. The kibana-setup deployment provisions the demo dashboard when Kibana becomes available.
+Use dedicated cluster access with least privilege. `kubectl rollout status` checks learner and gateway readiness, but does not prove logging, autoscaling, or the real-model workflow. Check pods, HPA metrics and Kibana explicitly. For Docker-backed Kubernetes nodes such as Minikube with the Docker container
+runtime, add `-e deployment_container_runtime=docker` to the playbook. The
+Docker overlay mounts the container log directory read-only so Filebeat can
+follow the node's log symlinks. On other runtimes the default uses only the
+Kubernetes log directory.
+
+The base deployment does not install metrics-server, a storage provisioner, Jenkins, or a Vault server into the cluster. The kibana-setup deployment provisions the demo dashboard when Kibana becomes available.
 
 ## Optional Kubernetes UI overlay
 
@@ -84,7 +90,7 @@ Create a Pipeline job from SCM on the desired branch with script path `Jenkinsfi
 * `spe-dockerhub`: Docker Hub username and access token as username/password.
 * `spe-kubeconfig`: secret file with access to the intended cluster and namespace.
 
-Provision the Kubernetes account secret (or make Vault credentials available securely to the Jenkins process) before the first run. Do not deploy untrusted PRs using these credentials. The webhook, Jenkins service, Docker Hub account, cluster and required credentials are external prerequisites and are not created automatically. Verify the first webhook and deployment with a harmless commit after obtaining permission to commit and push.
+Set `SPE_CONTAINER_LOG_RUNTIME=docker` on the Jenkins agent when using the Docker log overlay. Provision the Kubernetes account secret (or make Vault credentials available securely to the Jenkins process) before the first run. Do not deploy untrusted PRs using these credentials. The webhook, Jenkins service, Docker Hub account, cluster and required credentials are external prerequisites and are not created automatically. Verify the first webhook and deployment with a harmless commit after obtaining permission to commit and push.
 
 ## Verification
 

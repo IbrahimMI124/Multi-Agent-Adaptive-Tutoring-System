@@ -10,8 +10,11 @@ import pytest
 DEVOPS = Path(__file__).resolve().parents[1]
 
 
-@pytest.mark.parametrize("overlay,missing_ui_secret", [("base", False), ("ui", False), ("ui", True)])
-def test_playbook_renders_selected_image_and_waits_for_expected_workloads(tmp_path, overlay, missing_ui_secret):
+@pytest.mark.parametrize("overlay,missing_ui_secret,runtime", [
+    ("base", False, "cri"), ("ui", False, "cri"), ("ui", True, "cri"),
+    ("base", False, "docker"), ("ui", False, "docker"),
+])
+def test_playbook_renders_selected_image_and_waits_for_expected_workloads(tmp_path, overlay, missing_ui_secret, runtime):
     ansible = shutil.which("ansible-playbook")
     real_kubectl = shutil.which("kubectl")
     if not ansible or not real_kubectl:
@@ -48,7 +51,7 @@ else:
                ANSIBLE_REMOTE_TEMP=str(tmp_path / "ansible-remote"), ANSIBLE_NOCOLOR="1")
     result = subprocess.run([ansible, "-i", str(DEVOPS / "ansible/inventory.ini"),
                              str(DEVOPS / "ansible/site.yml"), "-e",
-                             f"app_image=example/spe-app:ci-test deployment_overlay={overlay}"],
+                             f"app_image=example/spe-app:ci-test deployment_overlay={overlay} deployment_container_runtime={runtime}"],
                             env=env, text=True, capture_output=True, timeout=90)
     calls = [json.loads(line) for line in log.read_text().splitlines()]
     if missing_ui_secret:
@@ -60,6 +63,7 @@ else:
     assert len(rendered) == 1
     assert "image: example/spe-app:ci-test" in rendered[0]
     assert "image: spe-app:local" not in rendered[0]
+    assert ("mountPath: /var/lib/docker/containers" in rendered[0]) == (runtime == "docker")
     assert ("name: librechat" in rendered[0]) == (overlay == "ui")
     rollout_targets = [arg for c in calls if "rollout" in c["args"] for arg in c["args"] if arg.startswith("deployment/")]
     assert rollout_targets == (["deployment/learner-api", "deployment/gateway", "deployment/librechat"] if overlay == "ui" else ["deployment/learner-api", "deployment/gateway"])

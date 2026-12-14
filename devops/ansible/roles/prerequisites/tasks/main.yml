@@ -9,3 +9,6 @@
 - name: Validate deployment overlay
   ansible.builtin.assert:
     that: ["deployment_overlay in ['base', 'ui']"]
+- name: Validate container log runtime
+  ansible.builtin.assert:
+    that: ["deployment_container_runtime in ['cri', 'docker']"]

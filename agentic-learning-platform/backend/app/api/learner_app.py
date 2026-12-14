@@ -235,7 +235,11 @@ def create_learner_app(
     assessment_engine: AssessmentEngine, *, worker_lease_seconds: float = 30,
     planner_lease_seconds: float | None = None,
 ) -> FastAPI:
-    app = FastAPI(title="Adaptive Tutoring learner API")
+    app = FastAPI(
+        title="Adaptive Tutoring learner API",
+        version="0.1.1",
+        description="Authenticated curriculum, tutoring, assessment, and course progression.",
+    )
     sessions = LearnerSessions(database, accounts)
     app.include_router(sessions.router())
     operations = CurriculumRepository(database, lease_seconds=worker_lease_seconds)
