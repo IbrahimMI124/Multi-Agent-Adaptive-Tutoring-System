@@ -1,58 +1,64 @@
 # DevOps submission handoff
 
-Checkpoint from 14 December 2026, India Standard Time. The demo uses an isolated Minikube cluster and a Jenkins job that watches the dedicated submission branch.
+Verified on 14 December 2026 in India Standard Time. The submission demo runs in its own Minikube profile and namespace. The project uses GitHub, Jenkins, Docker Hub, Ansible, Kubernetes, Vault, and ELK for the release path.
 
-## Branches
+## Start here
 
 | Branch | Purpose |
 | --- | --- |
-| [`devops-integration`](https://github.com/IbrahimMI124/Multi-Agent-Adaptive-Tutoring-System/tree/devops-integration) | Team baseline used for the demo, commit `7ee00da`. |
-| [`codex/devops-submission`](https://github.com/IbrahimMI124/Multi-Agent-Adaptive-Tutoring-System/tree/codex/devops-submission) | Branch watched by Jenkins. Commit `f5068cd` updates the learner API's browser-visible OpenAPI version to `0.1.1` and adds the optional Docker-node Filebeat overlay. |
-| `codex/devops-handoff` | Checkout for teammates. It contains the demo commit and this handoff. |
+| [`devops-integration`](https://github.com/IbrahimMI124/Multi-Agent-Adaptive-Tutoring-System/tree/devops-integration) | Team baseline for the demo at `7ee00da`. |
+| [`codex/devops-submission`](https://github.com/IbrahimMI124/Multi-Agent-Adaptive-Tutoring-System/tree/codex/devops-submission) | Branch watched by Jenkins. The successful demo updated it to `f3fc66d5df48`. |
+| `codex/devops-handoff` | Teammate checkout that carries the tested release and this guide. |
 
 ```bash
 git fetch origin
 git switch --track origin/codex/devops-handoff
 ```
 
-## What has been verified
+## What we demonstrated
 
-| Check | Evidence at the checkpoint |
+| Check | Evidence |
 | --- | --- |
-| Jenkins baseline | Build **#2** completed successfully at `7ee00da`. Jenkins ran **225 application tests**, **13 DevOps tests**, and **225 tests against the built image**. The application suite reported a Starlette dependency deprecation warning. |
-| Docker Hub and Ansible | Build #2 pushed `ibrahimmi124/spe-adaptive-tutoring:7ee00daa9bde` with digest `sha256:99c6c097f938cd9a02ddb4d180c9be0ad63f87dc07d5be65333c287e23ebc213`. Its Ansible deploy stage succeeded, including the Vault import task. |
-| Actual GitHub trigger | The signed push delivery `e4a0257a-f7b8-11f1-8fe5-f8b676d8796a` received HTTP 200. Jenkins build **#3** recorded a GitHub Push cause and checked out `f5068cdd6e00`. The updated suites passed **225 application tests** and **15 DevOps tests**. See the live job for the final result and image digest. |
-| Kubernetes baseline | The learner API, two gateways, LibreChat, MongoDB, and Elasticsearch reached Ready. The baseline browser capture showed version `0.1.0`. Metrics Server returned CPU data for the gateway HPA. |
-| Filebeat on Docker nodes | The cluster's Kubernetes log symlinks resolve into `/var/lib/docker/containers`. The Docker overlay mounts that directory read-only, while the Filebeat path filter and registry remain scoped to the namespace. Both overlay variants render and the updated local DevOps suite passed **15 tests**. |
-| Model connectivity | The subscribed Codex bridge returned an authenticated model listing. Vault received Planner and Tutor settings for the isolated cluster. The complete model-backed study run on the Jenkins deployment is pending. |
+| GitHub triggers Jenkins | The signed GitHub delivery `cfb25fb6-f7cc-11f1-9893-7a1fb122adc5` received HTTP 200. Jenkins build **#5** recorded a GitHub Push cause, checked out `f3fc66d5df48`, and finished **SUCCESS**. |
+| Jenkins tests and image | Build #5 passed **225 application tests**, **15 DevOps tests**, and **225 tests against the built image**. The application suite reported one Starlette dependency deprecation warning. |
+| Registry and deployment | Jenkins pushed `ibrahimmi124/spe-adaptive-tutoring:f3fc66d5df48`. Docker Hub and the Ready Kubernetes learner pod reported `sha256:396b3ea6fd8eda17a74188f5c387e0f5d2b22b2edcedf10550fab29789c11095`. The Ansible deployment succeeded, including import with the demo Vault read token. |
+| Browser refresh | The same Swagger UI tab showed `0.1.1` before the push-triggered rollout and `0.1.3` after a browser reload. |
+| Kubernetes logging | Gateway and learner API messages carrying the same request marker reached Elasticsearch through namespace-filtered Filebeat and Logstash. Kibana Discover showed the marked records, and the **SPE application logs** dashboard rendered a populated histogram. |
+| Model workflow | On the Kubernetes deployment, Codex `gpt-6.2-sol` produced a source-linked roadmap, tutored both first-course objectives, prepared and graded an assessment, assigned a targeted review, and passed normalization-only verification. The prerequisite gate then unlocked the infinite square well course, where the Tutor delivered the first lesson. A fresh Planner preview also succeeded on version `0.1.3`. Kubernetes LibreChat called the authenticated roadmap action and showed the same completion and unlock. |
+| Availability | The gateway has a rolling update with an HPA range of 2–5 replicas. The learner API uses one SQLite replica with `Recreate`. During the build #5 deployment window the gateway port-forward probe recorded six HTTP 502 responses and two connection errors. Describe this as a successful deployment with an observed interruption. |
 
-Jenkins is in quiet-down mode. Build #3 had already started at the pause. The waiting Codex study test was stopped, so its results still need to be collected after resuming.
+Build #2 was the successful baseline at `7ee00da`. Build #3 pushed `f5068cdd6e00`, then failed in the Vault import following a controller restart. The image served `0.1.1` after a manual Ansible recovery with refreshed demo Vault access. Build #4 was stopped after an interrupted image-test process. Build #5 was the complete webhook-triggered rerun and raised the gateway's read timeout for model-backed requests.
 
-## Where to find the demo
+## Walk through the submission
 
-These addresses are loopback ports on the machine running the demo. For a teammate's setup, use the [deployment guide](README.md), [Jenkinsfile](../Jenkinsfile), and [Ansible playbook](ansible/site.yml).
+These loopback addresses are on the machine running the demo. Teammates can reproduce them with the [deployment guide](README.md), [Jenkinsfile](../Jenkinsfile), and [Ansible playbook](ansible/site.yml).
 
 | Component | Location |
 | --- | --- |
-| Jenkins job | [tutoring-submission](http://127.0.0.1:19081/job/tutoring-submission/) |
-| Jenkins push build | [Build #3 console](http://127.0.0.1:19081/job/tutoring-submission/3/console) |
+| Jenkins | [Successful build #5 console](http://127.0.0.1:19081/job/tutoring-submission/5/console) |
 | Kubernetes | Minikube profile `tutoring-demo`, namespace `spe-devops` |
-| Learner API through the Kubernetes gateway | [Swagger UI](http://127.0.0.1:18081/docs) |
+| Learner API | [Swagger UI](http://127.0.0.1:18081/docs) |
 | Kubernetes LibreChat | [LibreChat](http://127.0.0.1:13080) |
 | Kibana | [SPE application logs dashboard](http://127.0.0.1:15601/app/dashboards#/view/spe-application-logs) |
 | Elasticsearch API | [Local port-forward](http://127.0.0.1:19200) |
 
-The local evidence is under `~/.local/share/tutoring-devops-demo/evidence/`. It includes the before-refresh browser capture, baseline OpenAPI metadata, and GitHub webhook delivery metadata. The signed webhook relay forwards the submission branch's push events to Jenkins. Account, webhook, registry, Vault, and cluster credentials are stored locally.
+1. Open build #5 and match the tested commit, image tag, and successful Ansible rollout. The GitHub trigger and the push and deploy stages are in the same run.
+2. Show the browser captures `before-final-refresh.png` and `after-final-refresh.png`. Both are for the gateway's `/docs` endpoint.
+3. Open the Kibana dashboard. If its default time window has moved past the test, use the floor timestamp in `automated-elk-matches.json` or send a fresh marker. Show the record pair in Discover.
+4. Use the live-model evidence to trace the student flow. Progression and grading checks used a synthetic learner and two fixed MIT lecture-note sources. The assessment worker ran in development mode with `ASSESSMENT_REQUIRE_REVIEWED_MATERIALS=0`. The [assessment review guide](../agentic-learning-platform/validation/REVIEW_GUIDE.md) describes the separate approval required for reviewed materials.
+5. Present the SQLite rollout interruption separately from the gateway HPA and rolling-update configuration. Application-wide zero downtime would require a shared persistence and rollout design.
 
-## Finish the demonstration
+The completion assessment repeated the normalization setup from the practice exercise with different wording. Verification focused on the remaining objective and used a numeric interval with the same linear wavefunction family. This run establishes workflow behavior. Testing the quality and variety of generated assessments needs separate review. The material prepared for review is in `model-materials-for-review.json` locally.
 
-1. **Confirm the push-triggered deployment.** Open build #3 and match the checkout, test totals, Docker Hub tag `f5068cdd6e00`, and Ansible rollout. Use the final console result and check that the running pod is serving the new image. If another build is needed, resume the Jenkins queue before pushing to the watched branch.
-2. **Refresh the same browser endpoint.** Open the learner API's Swagger UI and capture `0.1.1` after the rollout. Keep it alongside the `0.1.0` baseline capture. The changed API version and description are the visible demo update.
-3. **Trace a request into Kibana.** Ensure Elasticsearch, Logstash, Kibana, and Filebeat are Ready. Make a uniquely marked gateway request, find it in Elasticsearch and Kibana Discover, then capture a populated dashboard over the same time range.
-4. **Run the learner flow with Codex on this deployment.** Confirm the actual worker configuration, publish a roadmap, study, submit an assessment, and exercise review, scoped verification, and unlock. The assessment runtime needs material keyed to the exact published objective and source. Use the [assessment review guide](../agentic-learning-platform/validation/REVIEW_GUIDE.md) for an independent review record. Label any synthetic development-mode run separately.
-5. **Describe availability accurately.** The gateway is configured for a rolling update and autoscaling. The learner API uses one SQLite replica with `Recreate`. Treat learner API downtime and gateway-only rolling-update evidence as separate measurements. Application-wide zero downtime would require a shared persistence and rollout design.
+Local screenshots and logs are under `~/.local/share/tutoring-devops-demo/evidence/`. Start with `jenkins-build-5-summary.txt`, `automated-image.json`, the before and after captures, `automated-elk-matches.json`, `kibana-discover.png`, `kibana-dashboard.png`, `automated-rollout-probe.csv`, and `demo-verification-summary.json`.
 
-For step 1, substitute your demo kubeconfig path if you are on another machine.
+## Operator notes
+
+The demo uses scoped GitHub webhook forwarding, a read-only Vault policy for the deployment entry, and synthetic Kubernetes accounts. Configure the Jenkins credentials and kubeconfig on the machine where the demo runs. The current Vault server is the isolated development instance. Restore its demonstration entry and scoped token after a restart. Use `SPE_CONTAINER_LOG_RUNTIME=docker` on the Jenkins agent when the Kubernetes nodes use the Docker container log path. Filebeat needs the read-only mount for the Docker symlink target in addition to the standard Kubernetes log directory. ELK is configured for this isolated demo.
+
+The Codex proxy and fixed teaching-source service share the demo node's private Docker network namespace. Kubernetes reaches them through the `codex-bridge` and `teaching-cache` Services. If the demo node is recreated, reconnect those sidecars and update the Service EndpointSlices before running a live-model test.
+
+To match the running image and visible version:
 
 ```bash
 export KUBECONFIG="$HOME/.local/share/tutoring-devops-demo/kubeconfig"
@@ -62,13 +68,12 @@ kubectl -n spe-devops get pods -l app=learner-api \
 curl -fsS http://127.0.0.1:18081/openapi.json | jq .info
 ```
 
-For step 3, send a marker after the logging stack is ready.
+To track a new request:
 
 ```bash
 marker="sperelease$(date -u +%s)"
 curl -fsS "http://127.0.0.1:18081/health?proof=$marker"
 curl -fsSG --data-urlencode "q=message:$marker" \
-  'http://127.0.0.1:19200/spe-logs-*/_count'
+  'http://127.0.0.1:19200/spe-logs-*/_search' |
+  jq '.hits.hits[]._source | {timestamp:."@timestamp", message, file:.log.file.path}'
 ```
-
-Use `SPE_CONTAINER_LOG_RUNTIME=docker` on the Jenkins agent when the Kubernetes nodes use the Docker log path. The default CRI overlay reads the standard Kubernetes log directory. The demo cluster, Vault server, and ELK configuration are intended for a local submission demonstration.
