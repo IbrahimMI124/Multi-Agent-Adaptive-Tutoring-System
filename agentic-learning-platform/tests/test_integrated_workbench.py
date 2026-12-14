@@ -59,6 +59,38 @@ def configure_workers(tmp_path, monkeypatch, *, omitted_objective=None):
         monkeypatch.setenv(f"{role}_MODEL", role.lower())
 
 
+def test_default_planner_reports_unsupported_goals_through_librechat_actions(tmp_path, monkeypatch):
+    accounts = tmp_path / "accounts.json"
+    accounts.write_text(json.dumps({"learner": "synthetic"}))
+    monkeypatch.setenv("LEARNER_ACCOUNTS", str(accounts))
+    monkeypatch.setenv("LEARNER_DB", str(tmp_path / "learner.db"))
+    for worker in ("PLANNER", "TUTOR", "ASSESSMENT"):
+        monkeypatch.delenv(f"{worker}_BASE_URL", raising=False)
+
+    with TestClient(create_app()) as learner:
+        sign_in(learner, "learner")
+        for request_id, goal, clarifications in (
+            ("off-topic", "I want to learn small language models.", []),
+            ("refined", "I want to learn small language models.", ["I am interested in model compression."]),
+            ("changed-focus", "Learn software architecture", ["I am interested in model compression."]),
+        ):
+            result = post(learner, "/actions/goal-previews", request_id, goal=goal, clarifications=clarifications)
+            assert result["http_status"] == 422
+            assert result["issue"]["code"] == "insufficient_coverage"
+            assert not result["issue"]["retryable"]
+            assert "preview_id" not in result and "preview" not in result
+
+        preview = post(
+            learner, "/actions/goal-previews", "publishable",
+            goal="I want to learn software architecture. Preview a learning plan for me.",
+            clarifications=["Interface contracts"],
+        )
+        roadmap = post(learner, "/actions/curricula", "publish", preview_id=preview["preview_id"])
+        assert [course["course"]["title"] for course in roadmap["courses"]] == [
+            "Interface Contracts", "Architecture Choices",
+        ]
+
+
 def assessment_draft(payload):
     purpose = payload["scope"]["purpose"]
     prompts = {
