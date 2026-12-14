@@ -237,7 +237,7 @@ def create_learner_app(
 ) -> FastAPI:
     app = FastAPI(
         title="Adaptive Tutoring learner API",
-        version="0.1.2",
+        version="0.1.3",
         description="Authenticated curriculum, tutoring, assessment, and course progression.",
     )
     sessions = LearnerSessions(database, accounts)
