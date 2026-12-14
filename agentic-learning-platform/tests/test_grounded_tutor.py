@@ -69,6 +69,16 @@ def request_turn(context_record):
     )
 
 
+def test_tutor_accepts_valid_json_inside_a_single_provider_fence(request_turn):
+    class FencedModel:
+        def generate(self, *args):
+            return "```json\n" + json.dumps(turn_draft()) + "\n```"
+
+    result = GroundedTutor(FencedModel(), Library()).teach_turn(request_turn)
+    assert result.issue is None
+    assert result.output.reply
+
+
 @pytest.mark.parametrize("draft", [
     turn_draft(source_ids=["model-invented-reference"]),
     turn_draft(source_ids=[]),

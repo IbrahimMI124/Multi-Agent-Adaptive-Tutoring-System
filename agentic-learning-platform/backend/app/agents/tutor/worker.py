@@ -106,6 +106,9 @@ class GroundedTutor:
         try:
             draft_input = {**_model_input(turn, excerpts), "material_kinds": material_kinds}
             raw = self.model.generate(TEACH_TURN, draft_input, TeachingDraft.json_schema())
+            lines = raw.strip().splitlines()
+            if len(lines) >= 3 and lines[0].lower() in ("```json", "```") and lines[-1] == "```":
+                raw = "\n".join(lines[1:-1])
             draft = TeachingDraft.validate_json(raw)
             if isinstance(draft, CoverageGap):
                 return issue("target_ungrounded", "The approved material does not cover the requested instruction.")
