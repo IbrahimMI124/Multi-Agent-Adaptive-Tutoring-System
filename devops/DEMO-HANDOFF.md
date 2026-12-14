@@ -77,3 +77,19 @@ curl -fsSG --data-urlencode "q=message:$marker" \
   'http://127.0.0.1:19200/spe-logs-*/_search' |
   jq '.hits.hits[]._source | {timestamp:."@timestamp", message, file:.log.file.path}'
 ```
+
+## Repeatable preflight before evaluation
+
+On the demo machine, start the existing port-forwards for the gateway, Elasticsearch and Kibana and select the demo kubeconfig. Run this read-only deployment inspection; it also sends one uniquely marked health request and waits for its gateway and learner API records in Elasticsearch:
+
+```bash
+export KUBECONFIG="$HOME/.local/share/tutoring-devops-demo/kubeconfig"
+python3 devops/scripts/verify-demo.py \
+  --version 0.1.3 \
+  --image ibrahimmi124/spe-adaptive-tutoring:f3fc66d5df48 \
+  > /tmp/spe-demo-preflight.json
+```
+
+The command exits nonzero when a check fails. Review the JSON rather than relying on the exit code alone. It checks the expected deployment image reference and readiness, gateway readiness, active HPA metrics, the Kibana saved dashboard, and both components' marked log records. Use `--gateway`, `--elasticsearch`, `--kibana`, `--namespace`, or `--log-wait` for a different local setup; use `--help` for defaults. Do not place credentials in the URLs or commit the output if it contains sensitive environment details. This does not prove the registry digest, a GitHub webhook, an actual HPA scale event, a rendered dashboard, a model-backed workflow, reviewed assessment material, or an uninterrupted rollout. Verify those separately using the evidence above and the relevant live interfaces.
+
+The supplied Jenkins job watches `codex/devops-submission`. To demonstrate a later handoff-branch change without changing that branch, configure a separate Jenkins job or change the demo job's SCM branch to `codex/devops-handoff`, and authorize any commit and push first. A local check alone does not trigger Jenkins. Retain the existing build #5 evidence when changing demo configuration.
