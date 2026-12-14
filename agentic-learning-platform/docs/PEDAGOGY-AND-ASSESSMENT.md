@@ -22,7 +22,7 @@ MultiTutor provides an example of assigning distinct tasks to specialist agents.
 
 Bastani et al.'s high-school math experiment found that learners using a general chat interface did better during practice and worse on the unaided exam. The guarded tutor largely removed the exam penalty in that setting. Use new unaided work to evaluate learning and measure delayed retention or transfer where feasible. [Bastani et al., 2025](https://doi.org/10.1073/pnas.2422633122) · [Butler, 2010](https://doi.org/10.1037/a0019902)
 
-The workbench can accept an explicit learner request for a supported switch. For a switch based on difficulty, require difficulty on two accepted turns for the same objective since the prior switch, with at least one observation tied to a submitted exercise response. Multiple observations from one turn count once. The number of turns is a local rule to calibrate.
+The workbench can accept an explicit learner request for a supported switch. For a difficulty-based switch, require two accepted turns for the same objective since the prior switch if one observation is tied to submitted practice. Three distinct accepted turns and three distinct evidence excerpts can support a switch from dialogue alone. The latest turn must include difficulty. Multiple observations on a turn contribute one turn. The thresholds are local rules to calibrate. This lets the Orchestrator apply contingent scaffolding during an explanation without requiring an exercise after every response.
 
 For an instructional move, use a supported observation on fresh unaided practice to explain a suggestion. The learner confirms moving on in the saved assignment. Treat the response as formative evidence, and use formal assessment for course clearance. The workbench tracks exact prompt repeats after normalizing text. Course reviewers still evaluate whether real tasks ask for meaningfully new work.
 
@@ -49,7 +49,7 @@ A grade addresses the objectives and tasks under its original syllabus and polic
 
 ## Development and validation cases
 
-- Replay a difficulty report and show it contributes once. Check that chat-only difficulty prompts support and that a durable switch for difficulty cites an actual exercise response.
+- Replay a difficulty report and show it contributes once. Check that a single chat difficulty does not change the strategy. Confirm that a supported switch cites two distinct turns including practice, or three distinct dialogue turns.
 - Verify that hinted, worked-example-assisted, and independent practice retain distinct provenance and reach only the relevant Tutor objective.
 - Give a saved assessment judgment a different answer reference. Reject it and keep prerequisites pending. Check the one-item coverage note and private rubric boundary.
 - Have course reviewers check alignment, accessibility, and material novelty. Compare grades with independently reviewed responses and inspect disagreements that change progression.
@@ -64,3 +64,5 @@ A limited local English alias screen was tuned against a known synthetic paraphr
 For review after an assessment, the Orchestrator prepares Tutor guidance for each outstanding objective from that objective’s fixed evidence and public success expectations. A Tutor turn receives only the active objective’s guidance; the full feedback remains on the learner’s assessment result. This applies the objective-scoped feedback and fresh practice rules described above. The wording is a local implementation choice: tests verify the handoff, not whether the feedback improves learning. Existing multi-objective review sessions without the new saved guidance receive a generic active-objective fallback.
 
 Explain, apply, and analyze are the project's depth labels for work that requires reasoning. New curricula record this in the objective's demonstration. When exact-match scoring establishes a factual result, full credit for a reasoning objective still depends on a rubric judgment of the reasoning. The software tests check the policy boundary. Reviewing the actual task and rubric remains necessary to establish evidence quality.
+
+For learner-flow acceptance, start a substantive lesson, continue with follow-up questions, then supply three distinct statements of difficulty on the current topic. Confirm that a supported strategy change is visible and applies on the following Tutor turn. Check that an optional practice response stays in the Tutor session. Open the formal assessment only after the learner closes the chapter study assignment. Evaluate the usefulness of the chosen strategy separately from these workflow checks.

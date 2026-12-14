@@ -18,6 +18,7 @@ class PreviewDirection(Contract):
 
 class CoverageGap(Contract):
     coverage_gap: Text
+    search_topics: tuple[Annotated[Text, Field(max_length=130)], ...] = Field(default=(), max_length=5)
 
 
 class SourcedDraft(Contract):

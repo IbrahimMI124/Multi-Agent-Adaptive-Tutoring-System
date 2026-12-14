@@ -21,6 +21,12 @@ Use one Python application with FastAPI for HTTP endpoints, a small same-origin 
 
 Start with two courses and one mandatory dependency using the [library's initial source set](TEACHING-LIBRARY.md#initial-source-set). The first course can teach interface contracts and the second can use those contracts to compare architecture alternatives. Use fixtures that exercise a learner who already knows part of the first course and needs a targeted verification after review.
 
+## Learner workspace
+
+The same-origin Study Studio at `/study` uses the authenticated learner API. It shows separate Planner, Orchestrator, Tutor, and Assessment views for the same saved workflow. The workspace presents the complete saved Tutor lesson, public citations, the scoped handoff, and the reason category for accepted strategy changes. An owned transcript endpoint pages through turns outside the current session preview. The interface uses ordinary learner accounts. LibreChat remains available through its private study Action and displays the same roles and results in chat.
+
+The Tutor begins with a lesson and the learner can continue in dialogue. Optional low-stakes checks remain evidence for instruction. The normal learner workspace opens formal chapter assessment after the assigned course study finishes or the learner explicitly chooses the existing prior-knowledge pathway. The chapter boundary is the published course and its mandatory objectives.
+
 ## Decisions adopted for v1
 
 - Build and publish the complete curriculum before a learner is asked about course familiarity. The optional pre-planning diagnostic in the archived Assessment draft is deferred, along with its separate evidence type and route.

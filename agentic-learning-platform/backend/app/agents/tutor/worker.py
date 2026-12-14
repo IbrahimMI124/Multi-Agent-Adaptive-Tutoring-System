@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import Field, TypeAdapter
 
 from ...contracts.common import Contract, Issue
-from ...contracts.events import Assistance
+from ...contracts.events import Assistance, SourceUse
 from ...contracts.models import SourceReference
 from ...services.knowledge_service import MaterialQuery, TeachingLibrary
 from ...services.llm_service import ModelUnavailable, StructuredModel
@@ -84,7 +84,7 @@ class GroundedTutor:
             return issue("unavailable", "The teaching library is unavailable. Retry this turn.", retryable=True)
 
         excerpts = {}
-        material_kinds = {}
+        material_kinds: dict[str, SourceUse] = {}
         for item in material.materials:
             source_id = item.source.source_id
             if approved.get(source_id) != item.source:
@@ -96,9 +96,10 @@ class GroundedTutor:
                 material_kinds[source_id] = "approved excerpt"
             elif item.coverage_level == "topic" and summary and source_id not in excerpts:
                 excerpts[source_id] = summary
-                material_kinds[source_id] = (
-                    "web search excerpt" if item.material_kind == "web_snippet" else "approved catalogue summary"
-                )
+                material_kinds[source_id] = {
+                    "web_page": "public page excerpt", "web_snippet": "web search excerpt",
+                    "catalogue": "approved catalogue summary",
+                }[item.material_kind]
         if material.status != "found" or not excerpts:
             return issue("target_ungrounded", "No approved teaching material matches this objective.")
 
@@ -112,7 +113,7 @@ class GroundedTutor:
                 raise ValueError("Tutor cited material outside the approved excerpts")
             output = _validated_output(turn, refs.turn_id, draft, tuple(
                 approved[source_id] for source_id in dict.fromkeys(draft.source_ids)
-            ))
+            ), material_kinds)
         except TimeoutError:
             return issue("unavailable", "The Tutor model timed out. Retry this turn.", retryable=True)
         except ModelUnavailable as exc:
@@ -176,6 +177,7 @@ def _model_input(turn: TeachInput, excerpts: dict[str, str]) -> dict:
 
 def _validated_output(
     turn: TeachInput, turn_id: str, draft: TurnDraft, sources: tuple[SourceReference, ...],
+    material_kinds: dict[str, SourceUse],
 ) -> TeachOutput:
     objective_id = turn.objective.id
     submitted = turn.pending_exercise if turn.learner_input.kind == "exercise_answer" else None
@@ -223,6 +225,7 @@ def _validated_output(
 
     return TeachOutput(
         objective_id=objective_id, reply=draft.reply.strip(), source_references=sources,
+        source_use={source.source_id: material_kinds[source.source_id] for source in sources},
         observations=tuple(observations), pending_exercise=practice,
         recommended_next_action=AdvisoryAction(
             action=advice.action, objective_ids=(objective_id,), reason=advice.reason.strip(), strategy_id=advice.strategy_id,

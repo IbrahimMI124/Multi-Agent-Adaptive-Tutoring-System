@@ -15,7 +15,7 @@ from ..agents.tutor.schemas import (
     Exercise, LearnerInput, Remediation, Strategy, TeachInput, TeachRequest, TeachResult,
 )
 from ..contracts.common import Contract, Issue, References
-from ..contracts.events import Evidence, TranscriptTurn
+from ..contracts.events import Evidence, TranscriptTurn, TutorHandoff
 from ..contracts.models import Objective, StudyRecommendation
 from .objective_navigation import AdvanceSuggestion, practice_fingerprint, retain_exercise
 from .pedagogy import StrategyChange, current_instructions, select_strategy
@@ -152,12 +152,13 @@ class Orchestrator:
         turn_id = request.references.turn_id
         assert turn_id is not None
 
-        allowed_sources = {source.source_id for source in request.payload.approved_sources}
+        allowed_sources = {source.source_id: source for source in request.payload.approved_sources}
         pending_id = session.pending_exercise.id if session.pending_exercise else None
         if (
             output.objective_id != objective_id
             or (output.pending_exercise is not None and output.pending_exercise.objective_id != objective_id)
-            or any(ref.source_id not in allowed_sources for ref in output.source_references)
+            or any(allowed_sources.get(ref.source_id) != ref for ref in output.source_references)
+            or not output.source_use.keys() <= {ref.source_id for ref in output.source_references}
             or set(output.recommended_next_action.objective_ids) != {objective_id}
             or any(
                 o.objective_id != objective_id or o.turn_id != turn_id
@@ -210,6 +211,15 @@ class Orchestrator:
 
         turn = TranscriptTurn(
             turn_id=turn_id, objective_id=objective_id, learner_input=learner_input.text, reply=output.reply,
+            source_references=output.source_references, source_use=output.source_use,
+            handoff=TutorHandoff(
+                assignment_revision=request.payload.assignment_revision,
+                strategy_id=request.payload.strategy.id, strategy_version=request.payload.strategy.version,
+                supplied_source_count=len(request.payload.approved_sources),
+                prior_evidence_count=len(request.payload.context.evidence),
+                observation_count=len(output.observations), advisory_action=advice.action,
+                evidence_types=tuple(dict.fromkeys(observation.kind for observation in output.observations)),
+            ),
         )
         evidence = tuple(
             Evidence(
@@ -226,6 +236,13 @@ class Orchestrator:
             context, request.payload.strategy, session.strategy_changes,
             output.recommended_next_action, learner_input.different_approach,
         )
+        if change and turn.handoff:
+            turn = turn.model_copy(update={"handoff": turn.handoff.model_copy(update={
+                "next_strategy_id": change.selected.id,
+                "strategy_change_signal": change.signal,
+                "strategy_change_evidence_count": len(change.evidence_ids),
+            })})
+            context = context.model_copy(update={"transcript": (*context.transcript[:-1], turn)})
         updated = session.model_copy(update={
             "context": refresh_summary(context, objective_id),
             "pending_exercise": pending, "pending_exercise_fresh": fresh,

@@ -8,7 +8,7 @@ from .agents.assessment.agent import AssessmentEngine
 from .agents.assessment.workbench import WorkbenchAssessment
 from .agents.planner.agent import Planner
 from .agents.planner.workbench import WorkbenchPlanner
-from .agents.planner.worker import GroundedPlanner
+from .agents.planner.worker import GroundedPlanner, RESEARCH_PASSES
 from .agents.tutor.agent import Tutor
 from .agents.tutor.workbench import WorkbenchTutor
 from .api.learner_app import create_learner_app
@@ -43,7 +43,7 @@ def create_app():
     search_budget = SEARCH_BUDGET if os.getenv("TEACHING_SEARCH_URL") else 0
     if base_url := os.getenv("PLANNER_BASE_URL"):
         planner, timeout = configured_planner(base_url)
-        planner_lease = timeout + search_budget + 10
+        planner_lease = RESEARCH_PASSES * (timeout + search_budget) + 10 if search_budget else timeout + 10
     if os.getenv("TUTOR_BASE_URL"):
         tutor, timeout = configured_tutor()
         worker_lease = max(worker_lease, timeout + search_budget + 10)
@@ -53,4 +53,10 @@ def create_app():
     return create_learner_app(
         database, accounts, planner, tutor, assessment,
         planner_lease_seconds=planner_lease, worker_lease_seconds=worker_lease,
+        workspace_status={
+            "planner": "model" if os.getenv("PLANNER_BASE_URL") else "fixture",
+            "tutor": "model" if os.getenv("TUTOR_BASE_URL") else "fixture",
+            "assessment": "model" if os.getenv("ASSESSMENT_BASE_URL") else "fixture",
+            "web": "configured" if os.getenv("TEACHING_SEARCH_URL") else "unconfigured",
+        },
     )

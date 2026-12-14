@@ -1,6 +1,6 @@
 # DevOps deployment
 
-This directory is a separate deployment layer for the integrated learner API. It does not alter the agent contracts or the existing LibreChat workbench. The API documentation at `/docs` provides an interface for the deployed service. An optional Compose profile starts LibreChat, but agent provisioning and the local Codex bridge are separate steps. An optional Kubernetes overlay deploys LibreChat and MongoDB. See `agentic-learning-platform/infra/librechat/README.md` for that separate workbench.
+This directory is a separate deployment layer for the integrated learner API. It does not alter the agent contracts or the existing LibreChat workbench. Open the learner workspace at `http://127.0.0.1:18081/study` with a seeded learner account when running local Compose, or append `/study` to the deployed gateway URL. The workspace reports whether each worker uses a model or demo responses and whether web retrieval is configured. The API documentation is at `/docs`. An optional Compose profile starts LibreChat, but agent provisioning and the local Codex bridge are separate steps. An optional Kubernetes overlay deploys LibreChat and MongoDB. See `agentic-learning-platform/infra/librechat/README.md` for that separate workbench.
 
 ## Architecture and limitations
 

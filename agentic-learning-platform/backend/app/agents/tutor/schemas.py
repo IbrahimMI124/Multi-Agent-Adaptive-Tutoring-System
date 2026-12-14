@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from ...contracts.common import Contract, WorkerRequest, WorkerResult
-from ...contracts.events import Assistance
+from ...contracts.events import Assistance, SourceUse
 from ...contracts.models import Objective, SourceReference, StudyRecommendation
 from ..learning_context.schemas import TutorContext
 
@@ -78,6 +78,7 @@ class TeachOutput(Contract):
     objective_id: str
     reply: str = Field(min_length=1)
     source_references: tuple[SourceReference, ...] = ()
+    source_use: dict[str, SourceUse] = Field(default_factory=dict)
     observations: tuple[Observation, ...] = ()
     pending_exercise: Exercise | None = None
     recommended_next_action: AdvisoryAction

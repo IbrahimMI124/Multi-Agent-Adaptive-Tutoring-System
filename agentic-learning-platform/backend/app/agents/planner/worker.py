@@ -7,7 +7,7 @@ from pydantic import TypeAdapter
 
 from ...contracts.common import Issue, WorkerRequest, WorkerResult
 from ...contracts.models import CurriculumProposal, SourceReference
-from ...services.knowledge_service import MaterialQuery, TeachingLibrary
+from ...services.knowledge_service import Material, MaterialQuery, TeachingLibrary
 from ...services.llm_service import ModelUnavailable, StructuredModel
 from .drafts import CoverageGap, PreviewDirection, RouteDraft, resolve_route
 from .prompts import BUILD_ROUTE, PREVIEW_GOAL
@@ -16,6 +16,8 @@ from .schemas import (
     PreviewRequest, PreviewResult, ReplanProposal, ReplanRequest, ReplanResult, ReviewRequest, ReviewResult,
 )
 from .study import check_familiarity, recommend_review
+
+RESEARCH_PASSES = 2
 
 PreviewDraft = TypeAdapter(PreviewDirection | Clarification)
 PlanningDraft = TypeAdapter(RouteDraft | CoverageGap)
@@ -96,6 +98,7 @@ class GroundedPlanner:
         if self.catalogue is None:
             topic = f"{goal[:140]}. {direction[:160]}" if direction.casefold() not in goal.casefold() else goal
             query = MaterialQuery(subject_tags=(), topic=topic, depth="analyze",
+                                  related_topics=context.get("milestones", ()),
                                   source_ids=source_ids, source_references=requested)
         else:
             source_ids = source_ids or self.catalogue.source_ids
@@ -110,7 +113,32 @@ class GroundedPlanner:
         }
         if found.status != "found" or not materials:
             return Issue(code="insufficient_coverage", reason="No teaching sources with usable coverage were found for this curriculum request.")
-        draft = PlanningDraft.validate_json(self.model.generate(
+        draft = self._draft(goal, direction, context, materials)
+        if isinstance(draft, CoverageGap) and draft.search_topics and not source_ids and self.catalogue is None:
+            followup = self.library.lookup(query.model_copy(update={
+                "topic": draft.search_topics[0], "related_topics": draft.search_topics[1:],
+            }))
+            if followup.status == "unavailable":
+                return Issue(code="unavailable", reason="Follow-up teaching research is unavailable.", retryable=True)
+            improved = {
+                material.source.source_id: material for material in followup.materials
+                if (material.coverage_summary or material.permitted_excerpt) and (
+                    material.source.source_id not in materials
+                    or (material.material_kind == "web_page"
+                        and materials[material.source.source_id].material_kind != "web_page")
+                )
+            }
+            if improved:
+                materials.update(improved)
+                draft = self._draft(goal, direction, context, materials)
+        if isinstance(draft, CoverageGap):
+            return Issue(code="insufficient_coverage", reason=draft.coverage_gap)
+        approved = {source_id: material.source for source_id, material in materials.items()}
+        course_only = frozenset(source_id for source_id, material in materials.items() if material.coverage_level == "course")
+        return resolve_route(draft, goal=goal, direction=direction, approved=approved, course_only=course_only), draft.rationale
+
+    def _draft(self, goal: str, direction: str, context: dict, materials: dict[str, Material]) -> RouteDraft | CoverageGap:
+        return PlanningDraft.validate_json(self.model.generate(
             BUILD_ROUTE,
             {
                 "goal": goal, "direction": direction, **context,
@@ -125,11 +153,6 @@ class GroundedPlanner:
             },
             PlanningDraft.json_schema(),
         ))
-        if isinstance(draft, CoverageGap):
-            return Issue(code="insufficient_coverage", reason=draft.coverage_gap)
-        approved = {source_id: material.source for source_id, material in materials.items()}
-        course_only = frozenset(source_id for source_id, material in materials.items() if material.coverage_level == "course")
-        return resolve_route(draft, goal=goal, direction=direction, approved=approved, course_only=course_only), draft.rationale
 
     @staticmethod
     def _run(request: WorkerRequest, result_type: type[Result], operation: Callable[[], object]) -> Result:

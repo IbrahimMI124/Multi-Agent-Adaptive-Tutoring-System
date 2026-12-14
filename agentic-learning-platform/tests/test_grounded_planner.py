@@ -14,6 +14,7 @@ from app.api.learner_app import create_learner_app
 from app.contracts.common import References
 from app.db.database import OrchestratorDatabase
 from app.seed_curriculum import PROPOSAL
+from app.services.knowledge_service import MaterialResult
 from app.services.llm_service import ChatCompletionsModel, ModelUnavailable
 
 from .component_fixtures import draft_route
@@ -254,6 +255,28 @@ def test_respects_requested_source_ids_and_reports_coverage_gaps():
     assert planner.build_curriculum(request).issue.code == "insufficient_coverage"
     _, data, _ = model.requests[0]
     assert [item["source_id"] for item in data["materials"]] == [source.source_id]
+
+
+def test_planner_researches_specific_gaps_before_publishing():
+    queries = []
+
+    class SearchLibrary:
+        def lookup(self, query):
+            queries.append(query)
+            return MaterialResult(status="found", materials=MATERIALS[:1] if len(queries) == 1 else MATERIALS[1:])
+
+    model = ModelDouble(
+        {"coverage_gap": "Need source evidence for architecture comparisons.", "search_topics": ["architecture tradeoff analysis"]},
+        draft_route(),
+    )
+    planner = GroundedPlanner(model, SearchLibrary())
+    result = planner.build_curriculum(build_request())
+    assert result.issue is None
+    assert queries[1].topic == "architecture tradeoff analysis"
+    assert len(model.requests) == 2
+    first_ids = {entry["source_id"] for entry in model.requests[0][1]["materials"]}
+    second_ids = {entry["source_id"] for entry in model.requests[1][1]["materials"]}
+    assert first_ids < second_ids
 
 
 def test_model_timeout_returns_retryable_issue_with_the_same_references():

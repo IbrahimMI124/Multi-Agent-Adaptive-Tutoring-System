@@ -80,6 +80,11 @@ or ask one focused question. Plan dependencies from the milestone, then
 draft syllabi with observable objectives and demonstration tasks. This
 follows the [assessment research basis](agentic-learning-platform/docs/PEDAGOGY-AND-ASSESSMENT.md#how-assessment-supports-course-decisions).
 
+For a multi-course program, use each milestone to guide retrieval alongside the
+accepted goal. If the initial materials expose specific coverage gaps, the
+Planner can run one focused follow-up search and rebuild from the accumulated
+sources. Keep any unresolved gap explicit.
+
 At publication and replanning, discover sources for the accepted goal and
 direction. Prioritize official university curricula, syllabi, and OpenCourseWare
 for course scope and sequencing. Use directly relevant lectures or textbooks

@@ -1,12 +1,14 @@
 """Authenticated HTTP boundary for the implemented curriculum and study slices."""
 
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.exceptions import HTTPException
 
@@ -17,7 +19,7 @@ from ..agents.planner.schemas import Clarification, FamiliarityQuestion
 from ..agents.tutor.agent import Tutor
 from ..agents.tutor.schemas import Exercise, LearnerInput
 from ..contracts.common import Contract, Issue
-from ..contracts.events import TranscriptTurn
+from ..contracts.events import SourceUse, TranscriptTurn
 from ..contracts.models import ObjectiveStatus, SourceReference
 from ..db.assessment_repository import AssessmentRepository
 from ..db.database import OrchestratorDatabase
@@ -33,6 +35,8 @@ from ..orchestrator.orchestrator import Orchestrator, TeachingSession
 from ..orchestrator.study import CourseStudy
 from ..orchestrator.workflows import BuildSelection, CurriculumWorkflow, Preview, ReplanSelection, Roadmap
 from .users import LearnerSessions
+
+STUDY_ASSETS = Path(__file__).resolve().parents[1] / "study_workspace"
 
 NextStudyAction = Literal[
     "answer_exercise", "teach_turn", "respond_to_familiarity", "start_completion_assessment",
@@ -163,6 +167,7 @@ class StudyView(Contract):
     strategy_id: str
     strategy_version: int
     recent_turns: tuple[TranscriptTurn, ...]
+    transcript_count: int
     pending_exercise: Exercise | None
     advance_suggestion: AdvanceSuggestion | None
     familiarity_question: FamiliarityQuestion | None
@@ -172,6 +177,11 @@ class StudyView(Contract):
     assessment_attempt_ids: tuple[str, ...]
     course_complete: bool
     next_action: NextStudyAction
+
+
+class TranscriptPage(Contract):
+    turns: tuple[TranscriptTurn, ...]
+    next_before: str | None
 
 
 class AbandonView(Contract):
@@ -184,6 +194,7 @@ class TurnView(Contract):
     objective_id: str
     reply: str
     source_references: tuple[SourceReference, ...]
+    source_use: dict[str, SourceUse]
     pending_exercise: Exercise | None
     advance_suggestion: AdvanceSuggestion | None
     next_action: NextStudyAction
@@ -221,6 +232,7 @@ def public_study(state: TeachingSession, history: StudyHistory) -> StudyView:
         ),
         assignment_revision=state.assignment_revision, strategy_id=state.strategy.id,
         strategy_version=state.strategy.version, recent_turns=state.context.transcript[-8:],
+        transcript_count=len(state.context.transcript),
         pending_exercise=state.pending_exercise, familiarity_question=state.familiarity_question,
         advance_suggestion=state.advance_suggestion if next_action == "advance_objective" else None,
         familiarity_note=state.familiarity_note,
@@ -234,6 +246,7 @@ def create_learner_app(
     database: OrchestratorDatabase, accounts: Mapping[str, str], planner: Planner, tutor: Tutor,
     assessment_engine: AssessmentEngine, *, worker_lease_seconds: float = 30,
     planner_lease_seconds: float | None = None,
+    workspace_status: Mapping[str, str] | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="Adaptive Tutoring learner API",
@@ -309,6 +322,20 @@ def create_learner_app(
             return issue_response(request, Issue(code=code, reason=reason), error.status_code)
         return await http_exception_handler(request, error)
 
+    app.mount("/study-assets", StaticFiles(directory=STUDY_ASSETS), name="study-assets")
+
+    @app.get("/study", include_in_schema=False)
+    def study_workspace():
+        return FileResponse(STUDY_ASSETS / "index.html", headers={
+            "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
+                                       "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+            "Referrer-Policy": "no-referrer",
+        })
+
+    @app.get("/study/status", include_in_schema=False)
+    def study_workspace_status(_learner_id: str = learner):
+        return dict(workspace_status or {})
+
     @app.get("/health")
     def health():
         return {"status": "ok"}
@@ -345,6 +372,16 @@ def create_learner_app(
     def resume(session_id: str, learner_id: str = learner) -> StudyView:
         return study_view(learner_id, study.resume_session(learner_id, session_id))
 
+    @app.get("/sessions/{session_id}/transcript", include_in_schema=False)
+    def transcript(session_id: str, before: str, learner_id: str = learner,
+                   limit: int = Query(default=8, ge=1, le=24)) -> TranscriptPage:
+        turns = study.resume_session(learner_id, session_id).context.transcript
+        end = next((index for index, turn in enumerate(turns) if turn.turn_id == before), None)
+        if end is None:
+            raise CurriculumIssue(Issue(code="invalid_reference", reason="The transcript cursor is unavailable."))
+        start = max(0, end - limit)
+        return TranscriptPage(turns=turns[start:end], next_before=turns[start].turn_id if start else None)
+
     @actions.post("/sessions/{session_id}/familiarity")
     def familiarity(session_id: str, body: FamiliarityBody, learner_id: str = learner) -> StudyView:
         reply = FamiliarityReply.model_validate(body.model_dump(exclude={"request_id"}))
@@ -367,7 +404,8 @@ def create_learner_app(
                 suggestion = state.advance_suggestion
         return TurnView(
             turn_id=turn_id, objective_id=output.objective_id, reply=output.reply,
-            source_references=output.source_references, pending_exercise=output.pending_exercise,
+            source_references=output.source_references, source_use=output.source_use,
+            pending_exercise=output.pending_exercise,
             advance_suggestion=suggestion,
             next_action="advance_objective" if suggestion else next_study_action(output.pending_exercise),
         )

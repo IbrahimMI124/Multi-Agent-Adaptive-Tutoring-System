@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from .common import Contract
+from .models import SourceReference
 
 Assistance = Literal["independent", "hinted", "worked_example"]
 EvidenceKind = Literal["self_report", "tutor_observation", "graded_assessment"]
@@ -36,8 +37,28 @@ class Preferences(Contract):
     explanation: tuple[str, ...] = ()
 
 
+SourceUse = Literal["approved excerpt", "approved catalogue summary", "web search excerpt", "public page excerpt"]
+
+
+class TutorHandoff(Contract):
+    assignment_revision: int
+    strategy_id: str
+    strategy_version: int
+    supplied_source_count: int = 0
+    prior_evidence_count: int = 0
+    observation_count: int
+    advisory_action: str
+    evidence_types: tuple[str, ...] = ()
+    next_strategy_id: str | None = None
+    strategy_change_signal: Literal["learner_request", "repeated_difficulty"] | None = None
+    strategy_change_evidence_count: int = 0
+
+
 class TranscriptTurn(Contract):
     turn_id: str
     objective_id: str
     learner_input: str
     reply: str
+    source_references: tuple[SourceReference, ...] = ()
+    source_use: dict[str, SourceUse] = Field(default_factory=dict)
+    handoff: TutorHandoff | None = None

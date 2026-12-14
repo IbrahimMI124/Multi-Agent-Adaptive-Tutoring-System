@@ -103,7 +103,8 @@ def test_default_planner_reports_unsupported_goals_through_librechat_actions(tmp
         ]
 
 
-def test_web_discovery_publishes_and_starts_tutoring_on_a_new_topic(tmp_path, monkeypatch):
+@pytest.mark.parametrize("page_available", [False, True])
+def test_web_discovery_publishes_and_starts_tutoring_on_a_new_topic(tmp_path, monkeypatch, page_available):
     accounts = tmp_path / "web-accounts.json"
     accounts.write_text(json.dumps({"learner": "synthetic"}))
     monkeypatch.setenv("LEARNER_ACCOUNTS", str(accounts))
@@ -119,6 +120,15 @@ def test_web_discovery_publishes_and_starts_tutoring_on_a_new_topic(tmp_path, mo
     lecture = "https://cs.example.edu/lectures/quantization"
     tutorial = "https://framework.example.org/docs/quantization"
     searches = []
+    reads = []
+
+    def read_page(url, _topic):
+        reads.append(url)
+        if page_available and url == lecture:
+            return "Quantize weights by mapping each to the nearest level on a scale and tracking round-off."
+        return None
+
+    monkeypatch.setattr("app.services.web_teaching_library.read_public_excerpt", read_page)
 
     def search(url, *, params, timeout):
         assert url == "http://search.test/search"
@@ -137,7 +147,8 @@ def test_web_discovery_publishes_and_starts_tutoring_on_a_new_topic(tmp_path, mo
         payload = json.loads(request["messages"][1]["content"])
         if request["model"] == "tutor":
             assert len(payload["materials"]) == 1
-            assert set(payload["material_kinds"].values()) == {"web search excerpt"}
+            expected = "public page excerpt" if page_available else "web search excerpt"
+            assert set(payload["material_kinds"].values()) == {expected}
             draft = {"reply": "Quantization represents weights using fewer bits.",
                      "source_ids": list(payload["materials"]),
                      "advice": {"action": "continue", "reason": "Practise the concept."}}
@@ -176,8 +187,24 @@ def test_web_discovery_publishes_and_starts_tutoring_on_a_new_topic(tmp_path, mo
         opened = post(learner, f"/actions/curricula/1/courses/{course['id']}/sessions", "web-open", start_as_planned=True)
         taught = post(learner, f"/actions/sessions/{opened['session_id']}/turns", "web-start", kind="start")
         assert taught["source_references"][0]["url"] == lecture
-        assert len(searches) == 3
-        assert searches[-1].startswith("site:cs.example.edu ")
+        expected = "public page excerpt" if page_available else "web search excerpt"
+        assert tuple(taught["source_use"].values()) == (expected,)
+        assert len(searches) == (3 if page_available else 4)
+        assert any(text.startswith("Explain weight quantization ") for text in searches[:3])
+        assert reads.count(lecture) == 2
+        if not page_available:
+            assert searches[-1].startswith("site:cs.example.edu ")
+
+        path = f"/sessions/{opened['session_id']}"
+        saved_turn, = learner.get(path).json()["recent_turns"]
+        assert saved_turn["source_references"] == taught["source_references"]
+        assert saved_turn["source_use"] == taught["source_use"]
+        assert saved_turn["handoff"]["supplied_source_count"] == 1
+        assert learner.get(path + "/transcript", params={"before": saved_turn["turn_id"]}).json() == {
+            "turns": [], "next_before": None,
+        }
+        learner.cookies.clear()
+        assert learner.get(path + "/transcript", params={"before": saved_turn["turn_id"]}).status_code == 401
 
 
 def assessment_draft(payload):
@@ -521,10 +548,10 @@ def test_assessment_checks_prompt_history_for_each_items_objectives(tmp_path, mo
 
 @pytest.mark.parametrize(("enabled", "search", "expected_leases"), [
     ((), False, [30]),
-    (("planner",), True, [30, 78]),
+    (("planner",), True, [30, 146]),
     (("tutor",), True, [58]),
     (("assessment",), True, [65]),
-    (("planner", "tutor", "assessment"), True, [65, 78]),
+    (("planner", "tutor", "assessment"), True, [65, 146]),
     (("planner", "tutor", "assessment"), False, [65, 70]),
 ])
 def test_worker_deadlines_preserve_standalone_and_combined_runtime(tmp_path, monkeypatch, enabled, search, expected_leases):

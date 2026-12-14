@@ -15,6 +15,6 @@ A course project that turns a free-form goal into a university-grounded curricul
 
 The implementation directory contains the project scaffold. The [integration acceptance cases](agentic-learning-platform/docs/REQUIREMENTS.md#integration-acceptance) define the first executable slice.
 
-The [primitive LibreChat workbench](agentic-learning-platform/infra/librechat/README.md) runs four replaceable demo agents and a deterministic two-course workflow stub for team development.
+The [Study Studio](agentic-learning-platform/docs/ARCHITECTURE.md#learner-workspace) at `/study` offers dedicated planning, study, and assessment views with sources and visible agent handoffs. The [LibreChat workbench](agentic-learning-platform/infra/librechat/README.md) offers the same saved workflow through authenticated chat Actions. See the [DevOps setup](devops/README.md) for model and web retrieval configuration.
 
 The [documentation audit](DOCUMENTATION_REVIEW.md), [previous issue register](review.txt), and [raw design transcript](transcript_temp.txt) record the earlier design. The active specifications above govern implementation.
