@@ -91,16 +91,16 @@ async function mutate(path, body = {}) {
     throw error;
   }
 }
-function notice(message, error = false) {
-  const area = byId("notice");
+function notice(message, error = false, area = byId("notice")) {
   area.hidden = !message;
   area.dataset.error = error;
   area.textContent = message ?? "";
 }
-async function perform(message, operation) {
+async function perform(message, operation, status) {
   if (waiting) return;
   waiting = true;
-  notice(message);
+  notice(null);
+  notice(message, false, status);
   const controls = [...document.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)")];
   controls.forEach((element) => { element.disabled = true; });
   try {
@@ -116,7 +116,8 @@ async function perform(message, operation) {
       clearAccount();
       render();
     }
-    notice(error instanceof TypeError ? "Could not reach the study service. Try again." : error.message, true);
+    notice(error instanceof TypeError ? "Could not reach the study service. Try again." : error.message,
+      true, error.status === 401 ? undefined : status);
   } finally {
     waiting = false;
     controls.forEach((element) => { element.disabled = false; });
@@ -247,6 +248,7 @@ function plannerView() {
   group(submit(state.question ? "Send clarification" : preview ? "Preview revised direction" : "Preview learning direction")),
   note("For model-backed planning, the service uses your study topic and milestones as public search terms when you publish.")));
   if (preview) {
+    const publishStatus = view("p", { class: "notice", role: "status", "aria-live": "polite", hidden: "" });
     const choices = view("select", { id: "direction", name: "direction" },
       [preview.interpreted_direction, ...preview.alternatives].map((direction) => view("option", { value: direction }, direction)));
     screens.push(form((data) => perform("Planner is gathering sources and building the curriculum. This can take several minutes…", async () => {
@@ -256,10 +258,10 @@ function plannerView() {
         : await mutate("/curricula", { preview_id: state.preview.preview_id, selected_direction: data.get("direction") });
       Object.assign(state, { preview: null, session: null, attempt: null, earlier: [], mode: "Orchestrator" });
       return "Planner published the curriculum. Choose an available course with the Orchestrator.";
-    }), view("h2", {}, "Proposed direction"), p(preview.interpreted_direction), list(preview.milestones, true),
+    }, publishStatus), view("h2", {}, "Proposed direction"), p(preview.interpreted_direction), list(preview.milestones, true),
     state.roadmap ? field("Why are you revising the curriculum?", "reason", { required: "", maxlength: 4000 })
       : view("div", { class: "form-field" }, view("label", { for: "direction" }, "Direction to publish"), choices),
-    group(submit(state.roadmap ? "Research and publish revision" : "Research and publish curriculum"))));
+    publishStatus, group(submit(state.roadmap ? "Research and publish revision" : "Research and publish curriculum"))));
   }
   return screens;
 }
