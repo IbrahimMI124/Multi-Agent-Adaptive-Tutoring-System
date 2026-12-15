@@ -1,7 +1,10 @@
 pipeline {
   agent any
   options { disableConcurrentBuilds(); timestamps(); skipDefaultCheckout() }
-  triggers { githubPush() }
+  triggers {
+    githubPush()
+    pollSCM('H/5 * * * *')
+  }
   parameters { booleanParam(name: 'DEPLOY_UI', defaultValue: false, description: 'Deploy the optional LibreChat UI overlay') }
   environment {
     IMAGE_REPOSITORY = credentials('spe-dockerhub-repository')
