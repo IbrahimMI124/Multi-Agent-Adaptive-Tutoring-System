@@ -52,16 +52,15 @@ def select_strategy(
     context: ContextRecord, current: Strategy, changes: tuple[StrategyChange, ...],
     advice: AdvisoryAction, requested: bool,
 ) -> StrategyChange | None:
-    selected = STRATEGIES.get(advice.strategy_id or "")
-    if (
-        advice.action != "reconsider_strategy" or selected is None or selected.id == current.id
-        or not advice.reason.strip()
-    ):
+    suggested = STRATEGIES.get(advice.strategy_id or "") if advice.action == "reconsider_strategy" else None
+    if advice.strategy_id and (suggested is None or suggested.id == current.id):
         return None
+
     latest = context.transcript[-1]
     evidence_ids = ()
     if requested:
         signal = "learner_request"
+        reason = "The learner asked for a different teaching approach."
     else:
         recent_turn_ids = set()
         last_switch = changes[-1].turn_id if changes else None
@@ -77,14 +76,18 @@ def select_strategy(
             and entry.basis.strip()
         )
         difficulty_turns = {entry.origin_id for entry in difficulties}
-        if (
-            len(difficulty_turns) < 2 or latest.turn_id not in difficulty_turns
-            or not any(entry.exercise_id is not None for entry in difficulties)
-        ):
+        practiced = any(entry.exercise_id is not None for entry in difficulties)
+        distinct_dialogue = {" ".join(entry.basis.casefold().split()) for entry in difficulties}
+        from_practice = len(difficulty_turns) >= 2 and practiced
+        from_dialogue = len(difficulty_turns) >= 3 and len(distinct_dialogue) >= 3
+        if latest.turn_id not in difficulty_turns or not (from_practice or from_dialogue):
             return None
         signal = "repeated_difficulty"
+        reason = "The learner reported difficulty on several turns about this objective."
         evidence_ids = tuple(entry.id for entry in difficulties)
+
+    fallback = GUIDED_QUESTIONING if current.id == WORKED_EXAMPLE.id else WORKED_EXAMPLE
     return StrategyChange(
         objective_id=latest.objective_id, turn_id=latest.turn_id, previous=current,
-        selected=selected, signal=signal, reason=advice.reason, evidence_ids=evidence_ids,
+        selected=suggested or fallback, signal=signal, reason=reason, evidence_ids=evidence_ids,
     )

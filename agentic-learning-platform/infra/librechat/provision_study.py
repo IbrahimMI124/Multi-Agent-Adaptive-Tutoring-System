@@ -5,9 +5,10 @@ import json
 import os
 import secrets
 import urllib.request
+from urllib.parse import urlencode
 from http.cookies import SimpleCookie
 
-from provision_agents import LOGIN_FILE, ROOT, action_functions, call
+from provision_agents import BASE, LOGIN_FILE, ROOT, action_functions, call
 
 LEARNER_API = "http://127.0.0.1:8001"
 AGENT_NAME = "Learning Orchestrator (authenticated study)"
@@ -17,7 +18,19 @@ AGENTS = ROOT / ".local" / "study-agents.json"
 ACTION = ROOT / "infra" / "librechat" / "learner-action.json"
 INSTRUCTIONS = (
     "Use the authenticated study Actions for learning state. Do not ask for credentials or invent IDs. "
+    "Introduce each returned result with its producing role: Planner, Orchestrator, Tutor, or Assessment. "
+    "For a teaching turn show the Tutor reply verbatim, preserving every heading, example and paragraph. "
+    "List the returned source titles and links after the lesson and show the saved practice separately. "
+    "Distinguish public page excerpts and search snippets from approved material when source_use is present. "
+    "Never claim to have browsed or read a source that the service did not report. "
+    "For a roadmap show every course, milestones and prerequisites. For learner guidance say which objective "
+    "the Orchestrator assigned before passing control to the Tutor. "
     "Use a fresh request ID for each new mutation. Reuse an ID only to replay the same action and input. "
+    "When previewing a goal, show the saved interpretation and milestones. If they do not match the learner's "
+    "goal, explain the mismatch and ask them to choose a supported goal or clarify before publishing. "
+    "When the learner asks to publish their first plan, call build_curriculum with the exact preview ID "
+    "from the matching preview they approved. Reuse that preview instead of calling preview_goal again. "
+    "If the learner does not have a matching preview, explain why publication is blocked. "
     "On first course entry offer start as planned or a familiarity check if the learner has not chosen. "
     "Use open_course with start_as_planned=true for the planned assignment or false for optional familiarity. "
     "If the service returns a pending familiarity question, show it as written and offer to continue as planned. "
@@ -26,10 +39,12 @@ INSTRUCTIONS = (
     "Any skipped instruction still counts in the full completion assessment. If next_action is "
     "start_completion_assessment, offer the normal assessment. When the learner says study or review is "
     "finished, call finish_study with the saved assignment revision. If the next action is start_verification, "
-    "start a post_remediation_verification only when asked. Use targeted_check during study only when the outcome "
-    "can change a specific study decision, with assigned mandatory objective IDs. It cannot clear the course. "
-    "For an active attempt, use get_attempt to restore the "
-    "exact questions. Submit only after the learner explicitly asks to finalize. Pass one answer or an explicit "
+    "start a post_remediation_verification only when asked. Keep teaching and discussion in the Tutor "
+    "until the learner finishes the chapter. Present any Tutor mini-check as optional ungraded practice. "
+    "Do not turn an unfinished tutoring discussion into a formal assessment. "
+    "For an active attempt, use get_attempt to restore the exact questions and their public instructions. "
+    "Tell the learner when a question requires them to explain their reasoning. "
+    "Submit only after the learner explicitly asks to finalize. Pass one answer or an explicit "
     "blank per saved item, with only the learner's own working. Never offer answers or invent completion. "
     "If the learner asks to retry preparation or grading, call retry_assessment with the saved attempt ID "
     "and a request ID for the retry action. The server restores the original inputs. "
@@ -57,6 +72,8 @@ INSTRUCTIONS = (
     "When the learner explicitly asks to replan, load the active roadmap and use their stated reason. "
     "For a changed goal, first preview the new goal. Once they confirm, call replan_curriculum with "
     "the active version, retry-safe request ID, and exact updated preview ID. Use the active plan after publication. "
+    "When an Action returns an issue, report its reason and available recovery. "
+    "An http_status in the result is the underlying failure status. Do not treat it as success. "
     "Do not ask for a version or session ID you can resolve with these tools. "
     "Show the real pending exercise from the current tool result. An access denial ends that attempt only. "
     "When the learner asks again, including after credentials are refreshed, make a fresh tool call instead "
@@ -117,6 +134,7 @@ def provision_account(username, credentials, password):
     actions = call(client, "GET", "/api/agents/actions", token=token)
     existing = next((a for a in actions if a.get("agent_id") == agent["id"]), None)
     spec = json.loads(ACTION.read_text())
+    spec["paths"] = {f"/actions{path}": methods for path, methods in spec["paths"].items()}
     payload = {"functions": action_functions(spec), "metadata": {
         "domain": spec["servers"][0]["url"], "raw_spec": json.dumps(spec),
         "auth": {"type": "service_http", "authorization_type": "bearer"},
@@ -125,7 +143,8 @@ def provision_account(username, credentials, password):
     if existing is not None:
         payload["action_id"] = existing["action_id"]
     call(client, "POST", f"/api/agents/actions/{agent['id']}", payload, token=token)
-    return {"agent_id": agent["id"]}
+    query = urlencode({"endpoint": "agents", "agent_id": agent["id"]})
+    return {"agent_id": agent["id"], "chat_url": f"{BASE}/c/new?{query}"}
 
 
 def main():
@@ -136,6 +155,7 @@ def main():
         saved[username] = provision_account(username, credentials, accounts[username])
         write_private(AGENTS, saved)
         print(f"Configured private authenticated study agent for {username}")
+        print(f"Open as {username}: {saved[username]['chat_url']}")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ from ..agents.planner.schemas import (
     ReplanInput, ReplanProposal, ReplanRequest, ReplanResult,
 )
 from ..contracts.common import Contract, Issue, References, WorkerRequest, WorkerResult
-from ..contracts.models import Course, PublishedCurriculum, SourceReference
+from ..contracts.models import Course, CurriculumProposal, PublishedCurriculum, SourceReference
 from ..db.assessment_repository import AssessmentRepository
 from ..db.repositories import CurriculumIssue, CurriculumRepository, CurriculumRevision, Operation
 
@@ -188,6 +188,8 @@ class CurriculumWorkflow:
                     if not payload.rationale.strip():
                         raise ValueError("Planner did not provide a revision rationale")
                     payload = payload.proposal
+                if isinstance(payload, CurriculumProposal):
+                    payload.check_demonstration_requirements()
                 if payload is not None and not isinstance(payload, Clarification):
                     if payload.goal != expected_goal or (
                         expected_direction is not None and payload.direction != expected_direction

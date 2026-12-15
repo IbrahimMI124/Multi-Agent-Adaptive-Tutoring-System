@@ -2,10 +2,10 @@
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 
 from ...contracts.common import Contract, Issue
-from ...contracts.events import Assistance
+from ...contracts.events import Assistance, SourceUse
 from ...contracts.models import SourceReference
 from ...services.knowledge_service import MaterialQuery, TeachingLibrary
 from ...services.llm_service import ModelUnavailable, StructuredModel
@@ -41,6 +41,13 @@ class TurnDraft(Contract):
     advice: AdviceDraft
 
 
+class CoverageGap(Contract):
+    coverage_gap: Literal[True]
+
+
+TeachingDraft = TypeAdapter(TurnDraft | CoverageGap)
+
+
 class GroundedTutor:
     def __init__(self, model: StructuredModel, library: TeachingLibrary):
         self.model = model
@@ -69,30 +76,47 @@ class GroundedTutor:
         try:
             material = self.library.lookup(MaterialQuery(
                 subject_tags=objective.topic_ids, topic=objective.statement, depth=objective.depth,
-                source_ids=tuple(approved),
+                source_ids=tuple(approved), source_references=tuple(approved.values()),
             ))
         except (TimeoutError, OSError):
             return issue("unavailable", "The teaching library is unavailable. Retry this turn.", retryable=True)
         if material.status == "unavailable":
             return issue("unavailable", "The teaching library is unavailable. Retry this turn.", retryable=True)
 
-        excerpts = {
-            item.source.source_id: item.permitted_excerpt.strip()
-            for item in material.materials
-            if approved.get(item.source.source_id) == item.source and item.permitted_excerpt
-            and item.permitted_excerpt.strip()
-        }
+        excerpts = {}
+        material_kinds: dict[str, SourceUse] = {}
+        for item in material.materials:
+            source_id = item.source.source_id
+            if approved.get(source_id) != item.source:
+                continue
+            excerpt = (item.permitted_excerpt or "").strip()
+            summary = (item.coverage_summary or "").strip()
+            if excerpt:
+                excerpts[source_id] = excerpt
+                material_kinds[source_id] = "approved excerpt"
+            elif item.coverage_level == "topic" and summary and source_id not in excerpts:
+                excerpts[source_id] = summary
+                material_kinds[source_id] = {
+                    "web_page": "public page excerpt", "web_snippet": "web search excerpt",
+                    "catalogue": "approved catalogue summary",
+                }[item.material_kind]
         if material.status != "found" or not excerpts:
-            return issue("target_ungrounded", "Supply relevant approved excerpts for the published objective.")
+            return issue("target_ungrounded", "No approved teaching material matches this objective.")
 
         try:
-            raw = self.model.generate(TEACH_TURN, _model_input(turn, excerpts), TurnDraft.model_json_schema())
-            draft = TurnDraft.model_validate_json(raw)
+            draft_input = {**_model_input(turn, excerpts), "material_kinds": material_kinds}
+            raw = self.model.generate(TEACH_TURN, draft_input, TeachingDraft.json_schema())
+            lines = raw.strip().splitlines()
+            if len(lines) >= 3 and lines[0].lower() in ("```json", "```") and lines[-1] == "```":
+                raw = "\n".join(lines[1:-1])
+            draft = TeachingDraft.validate_json(raw)
+            if isinstance(draft, CoverageGap):
+                return issue("target_ungrounded", "The approved material does not cover the requested instruction.")
             if any(source_id not in excerpts for source_id in draft.source_ids):
                 raise ValueError("Tutor cited material outside the approved excerpts")
             output = _validated_output(turn, refs.turn_id, draft, tuple(
                 approved[source_id] for source_id in dict.fromkeys(draft.source_ids)
-            ))
+            ), material_kinds)
         except TimeoutError:
             return issue("unavailable", "The Tutor model timed out. Retry this turn.", retryable=True)
         except ModelUnavailable as exc:
@@ -156,6 +180,7 @@ def _model_input(turn: TeachInput, excerpts: dict[str, str]) -> dict:
 
 def _validated_output(
     turn: TeachInput, turn_id: str, draft: TurnDraft, sources: tuple[SourceReference, ...],
+    material_kinds: dict[str, SourceUse],
 ) -> TeachOutput:
     objective_id = turn.objective.id
     submitted = turn.pending_exercise if turn.learner_input.kind == "exercise_answer" else None
@@ -203,6 +228,7 @@ def _validated_output(
 
     return TeachOutput(
         objective_id=objective_id, reply=draft.reply.strip(), source_references=sources,
+        source_use={source.source_id: material_kinds[source.source_id] for source in sources},
         observations=tuple(observations), pending_exercise=practice,
         recommended_next_action=AdvisoryAction(
             action=advice.action, objective_ids=(objective_id,), reason=advice.reason.strip(), strategy_id=advice.strategy_id,

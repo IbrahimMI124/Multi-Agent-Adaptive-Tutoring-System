@@ -1,0 +1,6 @@
+use_default_settings: true
+search:
+  formats: [json]
+server:
+  limiter: false
+  image_proxy: false

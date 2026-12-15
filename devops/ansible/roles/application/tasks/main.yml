@@ -1,0 +1,23 @@
+---
+- name: Render Kubernetes manifests
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - kustomize
+      - "{{ playbook_dir }}/../k8s/{{ 'docker/' if deployment_container_runtime == 'docker' else '' }}{{ deployment_overlay }}"
+  register: rendered
+  changed_when: false
+- name: Apply Kubernetes resources
+  ansible.builtin.command:
+    argv: [kubectl, -n, "{{ deployment_namespace }}", apply, -f, '-']
+    stdin: "{{ rendered.stdout | replace('image: spe-app:local', 'image: ' + app_image) }}"
+  register: applied
+  changed_when: "'created' in applied.stdout or 'configured' in applied.stdout"
+- name: Wait for application and gateway rollout
+  ansible.builtin.command: kubectl -n {{ deployment_namespace }} rollout status deployment/{{ item }} --timeout=300s
+  changed_when: false
+  loop: [learner-api, gateway]
+- name: Wait for optional LibreChat rollout
+  ansible.builtin.command: kubectl -n {{ deployment_namespace }} rollout status deployment/librechat --timeout=300s
+  changed_when: false
+  when: deployment_overlay == 'ui'

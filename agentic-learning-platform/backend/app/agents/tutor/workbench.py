@@ -29,6 +29,61 @@ ACTIVITIES = {
     ),
 }
 
+OPENING_LESSONS = {
+    "spec_parts": """## A contract divides responsibility
+
+An interface lets a caller use an operation without inspecting how it works. Its contract
+defines what the caller must establish and what the operation promises in return. A
+**precondition** is an obligation before the call. A **postcondition** describes a result
+or observable state after the operation, assuming the precondition held.
+
+## Worked example
+
+Imagine a function `first(values)` that returns the first value. The caller must supply a
+nonempty list. Once the caller has done that, the function must return the first element.
+With `[7, 4]`, returning `4` would break the guarantee. With an empty list, this particular
+contract promises no result. A different contract could promise an explicit error for
+empty input, which would change what callers can depend on.
+
+To interpret a new interface, identify who controls each condition, when it must hold,
+and what a caller can observe afterward.""",
+    "abstraction": """## A public promise can survive a redesign
+
+An interface exposes behavior that callers rely on. Implementation details specify how
+that behavior is achieved. A clear interface makes it possible to change those details
+without requiring each caller to change its code.
+
+## Worked example
+
+Suppose a queue promises to return items in arrival order. A caller adds a red item and
+then a blue one. Whenever the caller retrieves the next item, the red item must come out
+first. A linked list and a ring buffer can both honor this promise. A caller can test the
+order without knowing which representation the queue uses.
+
+Now consider a performance requirement. If the contract explicitly guarantees that adding
+an item takes bounded time, a representation change must preserve that guarantee too.
+The boundary comes from what the interface promises, including any stated performance
+constraints.""",
+    "justify_choice": """## Tie the decision to a measurable constraint
+
+An architectural trade-off compares designs against a goal. Start with the quality attribute
+that matters in context, such as latency, reliability, or cost. Then describe a scenario that
+makes the attribute observable.
+
+## Worked example
+
+A service sends urgent alerts as they arrive. One design sends each alert immediately.
+Another batches alerts for one second before sending. Batching reduces request overhead, but
+the first alert in a batch waits up to about one second before transmission even starts.
+If the service must deliver an alert within 300 milliseconds, batching at that interval
+cannot satisfy the timing requirement. Immediate sends use more requests, so we would
+measure whether that cost fits the expected traffic.
+
+A trade-off statement is stronger when it names the workload, the target, the consequence
+of each design, and the measurement that could change the decision.""",
+}
+
+
 INDEPENDENT_TASKS = {
     "spec_parts": (
         "A lookup accepts a valid index and returns the value at that index. "
@@ -103,6 +158,8 @@ class WorkbenchTutor:
             reply, pending = self._practice(request, pending, independent=True)
         else:
             reply, pending = self._practice(request, pending)
+            if attempt.kind == "start" and turn.strategy.id == "guided_practice":
+                reply = OPENING_LESSONS.get(objective_id, reply)
 
         if difficulty:
             observations = (*observations, Observation(

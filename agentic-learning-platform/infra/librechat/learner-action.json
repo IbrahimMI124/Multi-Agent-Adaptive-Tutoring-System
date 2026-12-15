@@ -414,7 +414,8 @@
     "/sessions/{session_id}/assessments": {
       "post": {
         "operationId": "start_assessment",
-        "summary": "Start completion, a targeted check, or scoped verification",
+        "summary": "Start chapter assessment or verification after review",
+        "description": "Open only when the saved study state is ready and the learner asks to proceed. Tutor mini-checks stay in the teaching dialogue.",
         "parameters": [
           {
             "name": "session_id",
@@ -446,16 +447,8 @@
                     "type": "string",
                     "enum": [
                       "course_completion",
-                      "targeted_check",
                       "post_remediation_verification"
                     ]
-                  },
-                  "objective_ids": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    },
-                    "description": "Assigned mandatory objective IDs for a targeted check only. Omit for other purposes."
                   }
                 },
                 "required": [

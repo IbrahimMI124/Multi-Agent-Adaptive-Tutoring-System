@@ -1,0 +1,6 @@
+version: 1.2.1
+cache: true
+actions:
+  allowedAddresses:
+    - "learner-api:8001"
+    - "gateway:8080"

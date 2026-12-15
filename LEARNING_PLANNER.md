@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Turn a learner’s free-form goal into a complete, university-grounded curriculum. Build the directed acyclic graph (DAG) of prerequisite courses first, then plan the ordered topics and observable objectives inside every course.
+Turn a learner’s free-form goal into a complete, source-grounded curriculum. Build the directed acyclic graph (DAG) of prerequisite courses first, then plan the ordered topics and observable objectives inside every course.
 
 ## 2. Responsibilities
 
@@ -27,7 +27,7 @@ The Orchestrator calls `preview_goal`, `build_curriculum`, `check_familiarity`, 
 
 ## 5. Input Contracts
 
-Use the shared Planner action contracts. Start curriculum generation from the accepted preview and selected direction, with approved university references where supplied. A familiarity request identifies the published course, relevant evidence, remaining prompt budget, and the saved question when the learner replies. A review request carries accepted assessment evidence at objective level. [Shared inputs](agentic-learning-platform/docs/AGENT-CONTRACTS.md#planner-actions)
+Use the shared Planner action contracts. Start curriculum generation from the accepted preview and selected direction. The Planner discovers sources when the request omits references. A familiarity request identifies the published course, relevant evidence, remaining prompt budget, and the saved question when the learner replies. A review request carries accepted assessment evidence at objective level. [Shared inputs](agentic-learning-platform/docs/AGENT-CONTRACTS.md#planner-actions)
 
 ## 6. Output Contracts
 
@@ -36,7 +36,7 @@ Return structured previews, curriculum proposals, familiarity questions or study
 ## 7. Internal Workflow
 
 1. Interpret the goal and suggest milestones. For an exploratory goal, show a broad starting direction and plausible alternatives.
-2. Work backward from the chosen milestones using relevant university materials. Draft the course DAG, reusing shared foundations.
+2. Work backward from the chosen milestones using relevant sources discovered by the Teaching Library. Draft the course DAG, reusing shared foundations.
 3. For every course, plan topics in teaching order and map each objective to the outcomes it serves. Mark topics mandatory, recommended, optional, or out of scope.
 4. Check the academic fit of prerequisites against upstream objectives at the required depth. Revise the draft where the topic plans expose missing links. Return the complete proposal for structural validation and publication.
 5. On course entry, ask only about published objectives where familiarity can change the assignment. Follow the shared prompt budget. Recommend the missing work and preserve the inspectable syllabus.
@@ -51,6 +51,7 @@ A Linear Algebra syllabus can sequence matrix operations and vector spaces, then
 ## 8. Decision Rules
 
 - Use academic judgment to assemble the course DAG and syllabus sequence from the goal and sources. Verify the structural constraints in the application.
+- Record required reasoning in the demonstration for every objective at explanation, application, or analysis depth. Publication and replanning check that the syllabus records this requirement.
 - Cite the sources and reason for required courses, topics, and dependencies. Identify a prerequisite inferred from downstream work as an inference.
 - Keep prerequisites tied to the selected route. Preview alternatives before publication. Each published required course links to an eventual milestone or a prerequisite leading to one.
 - Recommend skipping instruction by objective when familiarity supports it. Course completion and unlock follow [Assessment policy v1](agentic-learning-platform/docs/REQUIREMENTS.md#assessment-policy-v1).
@@ -58,7 +59,7 @@ A Linear Algebra syllabus can sequence matrix operations and vector spaces, then
 
 ## 9. Dependencies
 
-Use the [Teaching Library](agentic-learning-platform/docs/TEACHING-LIBRARY.md) for approved university material and provenance, and the [Orchestrator](LEARNING_ORCHESTRATOR.md) for goal selection, learner evidence, publication, and progression.
+Use the [Teaching Library](agentic-learning-platform/docs/TEACHING-LIBRARY.md) for source discovery and provenance, and the [Orchestrator](LEARNING_ORCHESTRATOR.md) for goal selection, learner evidence, publication, and progression.
 
 ## 10. Failure Handling
 
@@ -74,17 +75,32 @@ Clarify goals that lack a workable direction. Use the available prompt budget fo
 ## First model-backed implementation
 
 The [GroundedPlanner](agentic-learning-platform/backend/app/agents/planner/worker.py)
-implements preview, curriculum drafting, and replanning for the initial
-software architecture catalogue. Use the model to interpret a free-form goal
+implements preview, curriculum drafting, and replanning. Use the model to interpret a free-form goal
 or ask one focused question. Plan dependencies from the milestone, then
 draft syllabi with observable objectives and demonstration tasks. This
 follows the [assessment research basis](agentic-learning-platform/docs/PEDAGOGY-AND-ASSESSMENT.md#how-assessment-supports-course-decisions).
 
-The model cites catalogue IDs. The worker resolves those to library records,
+For a multi-course program, use each milestone to guide retrieval alongside the
+accepted goal. If the initial materials expose specific coverage gaps, the
+Planner can run one focused follow-up search and rebuild from the accumulated
+sources. Keep any unresolved gap explicit.
+
+At publication and replanning, discover sources for the accepted goal and
+direction. Prioritize official university curricula, syllabi, and OpenCourseWare
+for course scope and sequencing. Use directly relevant lectures or textbooks
+for individual objectives. Fill gaps with official technical documentation,
+peer-reviewed publications, or established educational sites.
+The model cites IDs from the search results. The worker resolves those to library records,
 requires topic-level sources for topics and objectives, and validates the
 shared plan structure and every course's path to a milestone. Course
 reviewers evaluate whether the selected tasks and sources support their
 intended claims.
+
+For a behavioral acceptance check, publish a quantization roadmap using a
+university lecture and a technical tutorial returned by search. Verify that
+the Planner prefers the lecture when it covers the objective and that the Tutor
+can explain that objective using the exact published citation. Check that empty
+or insufficient results produce a coverage issue before publication.
 
 Course entry and review use local rules over evidence the Orchestrator
 supplies. For familiarity, show the mandatory objectives in syllabus order.

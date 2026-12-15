@@ -87,6 +87,33 @@ def test_strategy_change_requires_distinct_difficulty_turns(turn_store, tutor):
     assert turn_store.sessions[key].strategy_changes == state.strategy_changes
 
 
+def test_sustained_difficulty_in_dialogue_can_change_strategy_without_a_quiz(turn_store, tutor):
+    class TutorThatKeepsTeaching:
+        def teach_turn(self, request):
+            result = tutor.teach_turn(request)
+            advice = result.output.recommended_next_action.model_copy(update={"action": "continue", "strategy_id": None})
+            return result.model_copy(update={"output": result.output.model_copy(update={"recommended_next_action": advice})})
+
+    service = Orchestrator(turn_store, TutorThatKeepsTeaching())
+    key = ("learner-1", "session-1")
+    for index, text in enumerate(("I'm stuck on the precondition.", "I don't understand the guarantee.")):
+        result = service.teach_turn(*key, f"question-{index}", LearnerInput(kind="message", text=text))
+        assert result.output is not None
+        assert not turn_store.sessions[key].strategy_changes
+
+    result = service.teach_turn(*key, "question-2", LearnerInput(
+        kind="message", text="I am still confused about which part the caller owns.",
+    ))
+    saved = turn_store.sessions[key]
+    change, = saved.strategy_changes
+    assert change.turn_id == result.references.turn_id and change.signal == "repeated_difficulty"
+    assert saved.strategy.id == "worked_example"
+    latest = saved.context.transcript[-1]
+    assert latest.handoff.strategy_id == change.previous.id
+    assert latest.handoff.next_strategy_id == "worked_example"
+    assert latest.handoff.strategy_change_evidence_count == 3
+
+
 def test_unsupported_strategy_keeps_valid_teaching_reply(turn_store, tutor):
     class UnsupportedTutor:
         def teach_turn(self, request):

@@ -8,7 +8,7 @@ from ..agents.assessment.agent import AssessmentEngine
 from ..agents.assessment.feedback import render_public_feedback
 from ..agents.assessment.schemas import (
     Answer, Exclusions, GradeInput, GradeRequest, GradeResult, Graded, PrepareInput, PrepareRequest, PrepareResult, Scope,
-    prompt_fingerprint,
+    missing_required_reasoning, prompt_fingerprint,
 )
 from ..agents.learning_context.agent import append_evidence
 from ..agents.planner.agent import Planner
@@ -137,15 +137,24 @@ class AssessmentWorkflow:
         assert attempt_id is not None
         try:
             report = PrepareResult.model_validate_json(self.engine.prepare_assessment(request).model_dump_json())
-            if not report.matches(request) or (report.output is not None and not valid_preparation(request, report.output)):
-                raise ValueError("Preparation did not match the saved request")
-            issue = report.issue
-            prepared = report.output
+            issue, prepared = report.issue, report.output
+            if not report.matches(request):
+                issue = Issue(code="invalid_output", reason="Assessment preparation did not match the saved request.")
+                prepared = None
+            elif prepared is not None and not valid_preparation(request, prepared):
+                issue = Issue(
+                    code="invalid_output", reason="Assessment preparation returned an invalid draft. Retry this attempt.",
+                    retryable=True,
+                )
+                prepared = None
         except TimeoutError:
             issue = Issue(code="unavailable", reason="Assessment preparation timed out; retry this request", retryable=True)
             prepared = None
         except (AttributeError, ValueError):
-            issue = Issue(code="invalid_output", reason="Assessment preparation returned an invalid report")
+            issue = Issue(
+                code="invalid_output", reason="Assessment preparation returned an invalid report. Retry this attempt.",
+                retryable=True,
+            )
             prepared = None
 
         def accept(db: sqlite3.Connection) -> str | None:
@@ -195,17 +204,27 @@ class AssessmentWorkflow:
         attempt_id = request.references.attempt_id
         assert attempt_id is not None
         attempt = self.repository.get(learner_id, attempt_id)
-        try:
-            report = GradeResult.model_validate_json(self.engine.grade_submission(request).model_dump_json())
-            if not report.matches(request) or (report.output is not None and not valid_grade(attempt, report.output)):
-                raise ValueError("Grade did not match the saved submission or policy")
-            result, issue = report.output, report.issue
-        except TimeoutError:
+        curriculum = self.operations.get(learner_id, attempt.curriculum_version)
+        syllabus = next(course for course in curriculum.proposal.courses if course.id == attempt.course_id)
+        missing = missing_required_reasoning(syllabus, request.payload.snapshot)
+        if missing:
             result = None
-            issue = Issue(code="unavailable", reason="Grading timed out; retry this submission", retryable=True)
-        except (AttributeError, ValueError):
-            result = None
-            issue = Issue(code="invalid_output", reason="Assessment grading returned an invalid report")
+            issue = Issue(
+                code="snapshot_invalid", reason="The saved assessment omitted required reasoning. Start a new attempt.",
+                affected_refs=missing,
+            )
+        else:
+            try:
+                report = GradeResult.model_validate_json(self.engine.grade_submission(request).model_dump_json())
+                if not report.matches(request) or (report.output is not None and not valid_grade(attempt, report.output)):
+                    raise ValueError("Grade did not match the saved submission or policy")
+                result, issue = report.output, report.issue
+            except TimeoutError:
+                result = None
+                issue = Issue(code="unavailable", reason="Grading timed out; retry this submission", retryable=True)
+            except (AttributeError, ValueError):
+                result = None
+                issue = Issue(code="invalid_output", reason="Assessment grading returned an invalid report")
 
         evidence = self._grade_evidence(attempt, result) if result is not None else ()
         review = self._recommend_review(learner_id, claim.request_id, attempt, evidence)
@@ -303,9 +322,10 @@ class AssessmentWorkflow:
     def _exclusions(self, db: sqlite3.Connection, learner_id: str, state: TeachingSession, scope: Scope) -> Exclusions:
         version, course = state.context.curriculum_version, state.context.course_id
         objective_ids = set(scope.objective_ids)
-        items = [item.presentation for past in self.repository.history(db, learner_id, version, course)
+        items = [(item.presentation.id, item.presentation.prompt, item.objective_ids & objective_ids)
+                 for past in self.repository.history(db, learner_id, version, course)
                  if past.prepared is not None for item in past.prepared.snapshot.items
-                 if any(criterion.objective_id in objective_ids for criterion in item.criteria)]
+                 if item.objective_ids & objective_ids]
         # Previous accepted turns retain the prompts even after an exercise is answered.
         rows = db.execute(
             "SELECT result_json FROM curriculum_operations WHERE learner_id = ? AND action = 'teach_turn' "
@@ -316,11 +336,19 @@ class AssessmentWorkflow:
             if (turn.references.curriculum_version, turn.references.course_id) == (version, course):
                 if (turn.output is not None and turn.output.pending_exercise is not None
                         and turn.output.pending_exercise.objective_id in objective_ids):
-                    items.append(turn.output.pending_exercise)
+                    exercise = turn.output.pending_exercise
+                    items.append((exercise.id, exercise.prompt, frozenset({exercise.objective_id})))
+        prompts_by_objective: dict[str, list[str]] = {oid: [] for oid in scope.objective_ids}
+        for _, prompt, assessed_objectives in items:
+            for oid in assessed_objectives:
+                prompts_by_objective[oid].append(prompt)
         return Exclusions(
-            item_or_exercise_ids=tuple(dict.fromkeys(item.id for item in items)),
-            prompt_fingerprints=tuple(dict.fromkeys(prompt_fingerprint(item.prompt) for item in items)),
-            prior_prompts=tuple(dict.fromkeys(item.prompt for item in items)),
+            item_or_exercise_ids=tuple(dict.fromkeys(item_id for item_id, _, _ in items)),
+            prompt_fingerprints=tuple(dict.fromkeys(prompt_fingerprint(prompt) for _, prompt, _ in items)),
+            prior_prompts=tuple(dict.fromkeys(prompt for _, prompt, _ in items)),
+            prior_prompts_by_objective={
+                oid: tuple(dict.fromkeys(prompts)) for oid, prompts in prompts_by_objective.items()
+            },
         )
 
     @staticmethod

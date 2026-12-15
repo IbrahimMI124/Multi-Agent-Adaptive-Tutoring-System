@@ -1,0 +1,14 @@
+---
+- name: Check required commands
+  ansible.builtin.command: "{{ item }} version --client"
+  changed_when: false
+  loop: [kubectl]
+- name: Validate image reference
+  ansible.builtin.assert:
+    that: ["app_image is match('^[a-zA-Z0-9][a-zA-Z0-9._/:@-]+$')"]
+- name: Validate deployment overlay
+  ansible.builtin.assert:
+    that: ["deployment_overlay in ['base', 'ui']"]
+- name: Validate container log runtime
+  ansible.builtin.assert:
+    that: ["deployment_container_runtime in ['cri', 'docker']"]

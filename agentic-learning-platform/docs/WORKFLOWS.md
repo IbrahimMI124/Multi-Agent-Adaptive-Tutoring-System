@@ -6,6 +6,8 @@ The [shared contracts](AGENT-CONTRACTS.md) describe worker data. The routes belo
 
 The demo uses seeded accounts. POST /auth/session signs in and creates an expiring, revocable server session using a same-origin session cookie. DELETE /auth/session signs out and revokes it. Authenticate learner actions, read ownership from the server session, and verify each referenced plan, course, session, attempt, or item. Learner mutations carry a stable request ID. Successful actions and recoverable issues include the next available learner action and, when blocked, a short reason.
 
+LibreChat provisioning adds the `/actions` prefix to the study routes below. Those routes use the same learner authentication and ownership checks. They return expected failures in an Action result with `issue`, `next_action`, and the underlying `http_status`, so LibreChat can show the reason and recovery. Direct API routes return their normal HTTP statuses.
+
 | Action | Route | Expected input and result |
 | --- | --- | --- |
 | `preview_goal` | POST /goal-previews | Original goal and optional clarification. Return a preview ID and milestones or a clarification prompt. |
@@ -38,7 +40,7 @@ The demo uses seeded accounts. POST /auth/session signs in and creates an expiri
 
 | State | Allowed transitions |
 | --- | --- |
-| `preparing` | Allocate the attempt before calling the Assessment Engine. Accept the first valid prepared result and transition to `open`. A temporary failure is retryable under the same ID. A permanent issue becomes `failed`. A superseded or explicitly abandoned unsubmitted attempt becomes `abandoned`. |
+| `preparing` | Allocate the attempt before calling the Assessment Engine. Accept the first valid prepared result and transition to `open`. A temporary failure or a rejected generated draft for the matching request is retryable under the same ID. A permanent issue becomes `failed`. A superseded or explicitly abandoned unsubmitted attempt becomes `abandoned`. |
 | `open` | Return the same saved presentation on resume. Freeze a final submission and transition to `grading`. Move to `abandoned` on explicit abandonment or when a replan supersedes the attempt’s curriculum. |
 | `grading` | Retry from the saved snapshot and submission on temporary failure. Accept the first valid graded result and transition to `graded`. An irrecoverable issue becomes `failed` with a recovery reason. |
 | `graded` | Show grading feedback. A completed but inconclusive outcome uses this state and may lead to a new verification attempt. |

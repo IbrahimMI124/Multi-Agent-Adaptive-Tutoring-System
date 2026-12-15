@@ -1,4 +1,4 @@
-"""Fixed preview and curriculum for the local learner workbench."""
+"""Preview and publish the seeded software architecture course sequence."""
 
 import re
 
@@ -11,18 +11,44 @@ from ...contracts.models import StudyRecommendation
 from ...seed_curriculum import CONTRACTS, PROPOSAL
 
 
+DEMO_GOAL = re.compile(
+    r"(?:(?:i want to |i would like to )?(?:learn(?: about)?|study|understand) )?"
+    r"(?:software architecture(?: foundations)?|(?:design )?(?:reliable )?software interfaces|"
+    r"interface contracts|(?:software )?architecture trade ?offs)"
+    r"(?: preview a learning plan(?: for me)?)?"
+)
+DEMO_SCOPE_ISSUE = Issue(
+    code="insufficient_coverage",
+    reason="The default demo Planner only covers software architecture foundations. "
+           "Try “Learn software architecture” or ask the operator to enable model-backed planning with web search.",
+)
+
+
+def supports_demo_goal(text: str) -> bool:
+    normalized = " ".join(re.findall(r"[a-z0-9]+", text.casefold()))
+    return DEMO_GOAL.fullmatch(normalized) is not None
+
+
+def supports_demo_preview(preview: GoalPreview) -> bool:
+    return supports_demo_goal(preview.goal) and preview.interpreted_direction == PROPOSAL.direction
+
+
 def echo(request: WorkerRequest) -> dict:
     return dict(request_id=request.request_id, action=request.action, references=request.references)
 
 
 class WorkbenchPlanner:
     def preview_goal(self, request: PreviewRequest) -> PreviewResult:
+        if not all(supports_demo_goal(text) for text in (request.payload.goal, *request.payload.clarifications)):
+            return PreviewResult(**echo(request), issue=DEMO_SCOPE_ISSUE)
         return PreviewResult(**echo(request), output=GoalPreview(
             goal=request.payload.goal, interpreted_direction=PROPOSAL.direction,
             milestones=(PROPOSAL.milestones[0].description,),
         ))
 
     def build_curriculum(self, request: BuildRequest) -> BuildResult:
+        if not supports_demo_preview(request.payload.preview) or request.payload.selected_direction != PROPOSAL.direction:
+            return BuildResult(**echo(request), issue=DEMO_SCOPE_ISSUE)
         return BuildResult(**echo(request), output=PROPOSAL.model_copy(update={
             "goal": request.payload.preview.goal, "direction": request.payload.selected_direction,
         }))
@@ -79,6 +105,8 @@ class WorkbenchPlanner:
         proposal = request.payload.curriculum.proposal
         preview = request.payload.updated_preview
         if preview is not None:
+            if not supports_demo_preview(preview):
+                return ReplanResult(**echo(request), issue=DEMO_SCOPE_ISSUE)
             proposal = proposal.model_copy(update={"goal": preview.goal, "direction": preview.interpreted_direction})
         return ReplanResult(**echo(request), output=ReplanProposal(
             proposal=proposal, rationale="The workbench keeps its seeded syllabus in the replacement version.",

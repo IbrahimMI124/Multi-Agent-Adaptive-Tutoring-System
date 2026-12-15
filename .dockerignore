@@ -1,0 +1,11 @@
+**/.git
+**/.local
+**/__pycache__
+**/.pytest_cache
+**/.venv*
+**/*.pyc
+**/*.db
+**/*.sqlite*
+**/learner-accounts.json
+**/*.env
+**/.env*

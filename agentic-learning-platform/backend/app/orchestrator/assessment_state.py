@@ -5,7 +5,8 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from ..agents.assessment.schemas import (
-    Answer, Graded, Policy, PrepareRequest, Prepared, Purpose, Scope, prompt_fingerprint,
+    Answer, Graded, Policy, PrepareRequest, Prepared, Purpose, Scope, has_deterministic_reasoning,
+    missing_required_reasoning,
 )
 from ..contracts.common import Contract, Issue
 
@@ -90,20 +91,17 @@ def valid_preparation(request: PrepareRequest, prepared: Prepared) -> bool:
         for key in (" ".join(item.reference_solution.casefold().split()) for item in snapshot.items)
     ):
         return False
-    objectives = {o.id: o for o in request.payload.syllabus.objectives}
+    if missing_required_reasoning(request.payload.syllabus, snapshot) or has_deterministic_reasoning(snapshot):
+        return False
     exclusions = request.payload.exclusions
     return all(
         all(value.strip() for value in (item.presentation.id, item.presentation.prompt,
                                          item.presentation.instructions, item.presentation.format))
         and
         item.presentation.id not in exclusions.item_or_exercise_ids
-        and prompt_fingerprint(item.presentation.prompt) not in exclusions.prompt_fingerprints
+        and (item.presentation.reasoning_required or not item.requires_visible_reasoning)
+        and not exclusions.excludes_prompt(item.presentation.prompt, item.objective_ids)
         and bool(item.reference_solution.strip())
-        and all(
-            not criterion.required or not objectives[criterion.objective_id].demonstration.reasoning_required
-            or criterion.reasoning_required
-            for criterion in item.criteria
-        )
         for item in snapshot.items
     )
 
@@ -136,7 +134,11 @@ def valid_grade(attempt: Attempt, grade: Graded) -> bool:
         answer = answers[item.id]
         if (judgment.outcome == "no_response") != (not answer.text.strip() and not answer.working.strip()):
             return False
-        if criterion.method != "rubric" and criterion.reasoning_required and not answer.working.strip() and judgment.outcome == "met":
+        if (
+            criterion.reasoning_required and judgment.outcome == "met"
+            and (criterion.method == "deterministic"
+                 or (criterion.method != "rubric" and not answer.working.strip()))
+        ):
             return False
         if criterion.required:
             required[criterion.objective_id].append(judgment)

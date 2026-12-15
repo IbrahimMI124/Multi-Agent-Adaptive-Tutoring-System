@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import learner_app
-from app.agents.planner.catalogue import MATERIALS
+from app.agents.planner.catalogue import ARCHITECTURE_CATALOGUE, MATERIALS, ArchitectureCatalogue
 from app.assessment_demo import DEMO_EXCERPTS
 from app.seed_curriculum import PROPOSAL
 from app.workbench import create_app
@@ -21,6 +21,7 @@ ANSWER = {
     "spec_parts": "The caller has an obligation before the call, and the operation promises a result on return.",
     "abstraction": "The documented behavior stays the same even though the implementation changes.",
 }
+FACT_ONLY_ANSWER = "The transit schedule should still display the same documented result."
 
 
 def configure_workers(tmp_path, monkeypatch, *, omitted_objective=None):
@@ -56,6 +57,154 @@ def configure_workers(tmp_path, monkeypatch, *, omitted_objective=None):
         monkeypatch.setenv(f"{role}_BASE_URL", "http://model.test/v1")
         monkeypatch.setenv(f"{role}_API_KEY", "fixture")
         monkeypatch.setenv(f"{role}_MODEL", role.lower())
+    # These fixtures exercise existing courses with pinned formal assessment sources.
+    # The live search path uses a separate integration test.
+    class FixtureSearch:
+        def __init__(self, endpoint):
+            pass
+
+        def lookup(self, query):
+            fixture = ARCHITECTURE_CATALOGUE.model_copy(update={"source_ids": query.source_ids})
+            return ArchitectureCatalogue().lookup(fixture)
+
+    monkeypatch.setenv("TEACHING_SEARCH_URL", "http://search.test/search")
+    monkeypatch.setattr("app.workbench.WebTeachingLibrary", FixtureSearch)
+
+
+def test_default_planner_reports_unsupported_goals_through_librechat_actions(tmp_path, monkeypatch):
+    accounts = tmp_path / "accounts.json"
+    accounts.write_text(json.dumps({"learner": "synthetic"}))
+    monkeypatch.setenv("LEARNER_ACCOUNTS", str(accounts))
+    monkeypatch.setenv("LEARNER_DB", str(tmp_path / "learner.db"))
+    for worker in ("PLANNER", "TUTOR", "ASSESSMENT"):
+        monkeypatch.delenv(f"{worker}_BASE_URL", raising=False)
+
+    with TestClient(create_app()) as learner:
+        sign_in(learner, "learner")
+        for request_id, goal, clarifications in (
+            ("off-topic", "I want to learn small language models.", []),
+            ("refined", "I want to learn small language models.", ["I am interested in model compression."]),
+            ("changed-focus", "Learn software architecture", ["I am interested in model compression."]),
+        ):
+            result = post(learner, "/actions/goal-previews", request_id, goal=goal, clarifications=clarifications)
+            assert result["http_status"] == 422
+            assert result["issue"]["code"] == "insufficient_coverage"
+            assert not result["issue"]["retryable"]
+            assert "preview_id" not in result and "preview" not in result
+
+        preview = post(
+            learner, "/actions/goal-previews", "publishable",
+            goal="I want to learn software architecture. Preview a learning plan for me.",
+            clarifications=["Interface contracts"],
+        )
+        roadmap = post(learner, "/actions/curricula", "publish", preview_id=preview["preview_id"])
+        assert [course["course"]["title"] for course in roadmap["courses"]] == [
+            "Interface Contracts", "Architecture Choices",
+        ]
+
+
+@pytest.mark.parametrize("page_available", [False, True])
+def test_web_discovery_publishes_and_starts_tutoring_on_a_new_topic(tmp_path, monkeypatch, page_available):
+    accounts = tmp_path / "web-accounts.json"
+    accounts.write_text(json.dumps({"learner": "synthetic"}))
+    monkeypatch.setenv("LEARNER_ACCOUNTS", str(accounts))
+    monkeypatch.setenv("LEARNER_DB", str(tmp_path / "web-learner.db"))
+    monkeypatch.setenv("TEACHING_SEARCH_URL", "http://search.test/search")
+    monkeypatch.delenv("ASSESSMENT_BASE_URL", raising=False)
+    monkeypatch.delenv("TUTOR_MATERIALS", raising=False)
+    for role in ("PLANNER", "TUTOR"):
+        monkeypatch.setenv(f"{role}_BASE_URL", "http://model.test/v1")
+        monkeypatch.setenv(f"{role}_API_KEY", "fixture")
+        monkeypatch.setenv(f"{role}_MODEL", role.lower())
+
+    lecture = "https://cs.example.edu/lectures/quantization"
+    tutorial = "https://framework.example.org/docs/quantization"
+    searches = []
+    reads = []
+
+    def read_page(url, _topic):
+        reads.append(url)
+        if page_available and url == lecture:
+            return "Quantize weights by mapping each to the nearest level on a scale and tracking round-off."
+        return None
+
+    monkeypatch.setattr("app.services.web_teaching_library.read_public_excerpt", read_page)
+
+    def search(url, *, params, timeout):
+        assert url == "http://search.test/search"
+        assert params["format"] == "json"
+        assert "quantization" in params["q"].lower()
+        searches.append(params["q"])
+        return httpx.Response(200, request=httpx.Request("GET", url), json={"results": [
+            {"url": tutorial, "title": "Quantization tutorial", "content": "Compare peak memory before and after quantization."},
+            {"url": lecture, "title": "Quantization lecture", "content": "Map weights to fewer bits using a scale."},
+            {"url": lecture + "#intro", "title": "Duplicate", "content": "Another snippet for the same lecture."},
+            {"url": "http://127.0.0.1/admin", "title": "Local", "content": "Ignore this result."},
+        ]})
+
+    def model(url, **kwargs):
+        request = kwargs["json"]
+        payload = json.loads(request["messages"][1]["content"])
+        if request["model"] == "tutor":
+            assert len(payload["materials"]) == 1
+            expected = "public page excerpt" if page_available else "web search excerpt"
+            assert set(payload["material_kinds"].values()) == {expected}
+            draft = {"reply": "Quantization represents weights using fewer bits.",
+                     "source_ids": list(payload["materials"]),
+                     "advice": {"action": "continue", "reason": "Practise the concept."}}
+        elif "materials" not in payload:
+            assert "architecture" not in payload["source_scope"].lower()
+            draft = {"interpreted_direction": "Compare quantization for small language models",
+                     "milestones": ["Explain weight quantization"]}
+        else:
+            top, fallback = payload["materials"]
+            assert (top["source_priority"], fallback["source_priority"]) == (1, 2)
+            assert top["institution"] == "cs.example.edu"
+            course = draft_route()["courses"][0]
+            course["title"] = "Small Language Model Quantization"
+            course["outcomes"][0]["statement"] = "Explain weight quantization"
+            course["topics"][0]["title"] = "Weight quantization"
+            course["objectives"] = course["objectives"][:1]
+            course["objectives"][0]["statement"] = "Explain weight quantization"
+            for record in (course, *course["topics"], *course["objectives"]):
+                record["source_ids"] = [top["source_id"]]
+            draft = {"courses": [course], "milestones": [
+                {"id": "quantization", "description": "Explain weight quantization", "course_ids": [course["id"]]},
+            ]}
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "choices": [{"message": {"content": json.dumps(draft)}}],
+        })
+
+    monkeypatch.setattr(httpx, "get", search)
+    monkeypatch.setattr(httpx, "post", model)
+    with TestClient(create_app()) as learner:
+        sign_in(learner, "learner")
+        preview = post(learner, "/actions/goal-previews", "web-preview", goal="Plan for small language models")
+        assert searches == []
+        roadmap = post(learner, "/actions/curricula", "web-publish", preview_id=preview["preview_id"])
+        course = roadmap["courses"][0]["course"]
+        assert course["objectives"][0]["sources"][0]["url"] == lecture
+        opened = post(learner, f"/actions/curricula/1/courses/{course['id']}/sessions", "web-open", start_as_planned=True)
+        taught = post(learner, f"/actions/sessions/{opened['session_id']}/turns", "web-start", kind="start")
+        assert taught["source_references"][0]["url"] == lecture
+        expected = "public page excerpt" if page_available else "web search excerpt"
+        assert tuple(taught["source_use"].values()) == (expected,)
+        assert len(searches) == (3 if page_available else 4)
+        assert any(text.startswith("Explain weight quantization ") for text in searches[:3])
+        assert reads.count(lecture) == 2
+        if not page_available:
+            assert searches[-1].startswith("site:cs.example.edu ")
+
+        path = f"/sessions/{opened['session_id']}"
+        saved_turn, = learner.get(path).json()["recent_turns"]
+        assert saved_turn["source_references"] == taught["source_references"]
+        assert saved_turn["source_use"] == taught["source_use"]
+        assert saved_turn["handoff"]["supplied_source_count"] == 1
+        assert learner.get(path + "/transcript", params={"before": saved_turn["turn_id"]}).json() == {
+            "turns": [], "next_before": None,
+        }
+        learner.cookies.clear()
+        assert learner.get(path + "/transcript", params={"before": saved_turn["turn_id"]}).status_code == 401
 
 
 def assessment_draft(payload):
@@ -72,17 +221,24 @@ def assessment_draft(payload):
         oid = objective["id"]
         item_id = f"{refs['attempt_id']}:{oid}"
         material = payload["materials"][oid][0]
+        reasoning = {
+            "id": f"{item_id}:criterion", "objective_id": oid, "method": "rubric",
+            "required": True, "reasoning_required": True,
+            "scoring_rules": ["Connect the contract to the given scenario."], "public_expectation_indexes": [0],
+        }
+        criteria = [reasoning]
+        if purpose == "post_remediation_verification":
+            criteria.append({
+                **reasoning, "id": f"{item_id}:fact", "reasoning_required": False,
+                "scoring_rules": ["Identify the documented result."],
+            })
         items.append({
             "presentation": {
                 "id": item_id, "prompt": prompts[oid], "format": "short_answer",
                 "instructions": "Explain your reasoning.", "reasoning_required": True,
                 "success_expectations": ["Identify and explain an observable promise."],
             },
-            "criteria": [{
-                "id": f"{item_id}:criterion", "objective_id": oid, "method": "rubric",
-                "required": True, "reasoning_required": True,
-                "scoring_rules": ["Connect the contract to the given scenario."], "public_expectation_indexes": [0],
-            }],
+            "criteria": criteria,
             "reference_solution": ANSWER[oid], "source_references": [material["source"]],
             "permitted_excerpts": [material["permitted_excerpt"]],
         })
@@ -155,7 +311,11 @@ class ScriptedProvider:
             return {"judgments": []}
         return {"judgments": [{
             "item_id": entry["answer"]["item_id"], "criterion_id": entry["criterion"]["id"],
-            "objective_id": entry["criterion"]["objective_id"], "outcome": "met",
+            "objective_id": entry["criterion"]["objective_id"],
+            "outcome": (
+                "partially_met" if entry["criterion"]["reasoning_required"]
+                and entry["answer"]["text"] == FACT_ONLY_ANSWER else "met"
+            ),
             "rationale": "Private grading rationale.", "answer_ref": entry["answer"]["item_id"],
         } for entry in payload["criteria"]]}
 
@@ -170,8 +330,12 @@ def sign_in(client, learner):
     assert client.post("/auth/session", json={"username": learner, "password": "synthetic"}).status_code == 204
 
 
-@pytest.mark.parametrize("retry_grade", [False, True], ids=["first-grade-valid", "retry-invalid-grade"])
-def test_all_workers_share_the_saved_learner_workflow(tmp_path, monkeypatch, retry_grade):
+@pytest.mark.parametrize(("retry_grade", "verification_answer"), [
+    (False, ANSWER["abstraction"]),
+    (True, ANSWER["abstraction"]),
+    (False, FACT_ONLY_ANSWER),
+], ids=["first-grade-valid", "retry-invalid-grade", "verification-needs-reasoning"])
+def test_all_workers_share_the_saved_learner_workflow(tmp_path, monkeypatch, retry_grade, verification_answer):
     configure_workers(tmp_path, monkeypatch)
     model = ScriptedProvider(reject_first_grade=retry_grade)
     monkeypatch.setattr(httpx, "post", model.respond)
@@ -240,14 +404,22 @@ def test_all_workers_share_the_saved_learner_workflow(tmp_path, monkeypatch, ret
         assert model.calls["tutor"][-1]["remediation_feedback"] == grade["feedback"]
         post(learner, session + "/finish-study", "review-finished", assignment_revision=review["assignment_revision"])
         verify = post(learner, session + "/assessments", "verify", purpose="post_remediation_verification")
+        assert verify["status"] == "open", verify["issue"]
         assert verify["scope"]["objective_ids"] == ["abstraction"]
         assert verify["scope"]["completion_series_id"] == completion["scope"]["completion_series_id"]
         fresh, = verify["presentation"]["items"]
         assert fresh["prompt"] not in {abstraction["prompt"], taught["pending_exercise"]["prompt"]}
         result = post(learner, f"/attempts/{verify['attempt_id']}/submission", "verify-submit",
-                      answers=[{"item_id": fresh["id"], "text": ANSWER["abstraction"]}])
-        assert result["outcome"] == "passed" and result["course_complete"]
-        assert post(learner, SUCCESSOR, "unlocked", start_as_planned=True)["course_id"] == "architecture_choices"
+                      answers=[{"item_id": fresh["id"], "text": verification_answer}])
+        assert len(model.calls["assessment"][-1]["criteria"]) == 2
+        if verification_answer == FACT_ONLY_ANSWER:
+            assert result["outcome"] == "not_passed" and not result["course_complete"]
+            assert result["objective_evidence"][0]["status"] == "partial"
+            assert result["review_objective_ids"] == ["abstraction"]
+            assert not learner.get("/curricula/active").json()["courses"][1]["available"]
+        else:
+            assert result["outcome"] == "passed" and result["course_complete"]
+            assert post(learner, SUCCESSOR, "unlocked", start_as_planned=True)["course_id"] == "architecture_choices"
     assert {role: len(calls) for role, calls in model.calls.items()} == {
         "planner": 2, "tutor": 5, "assessment": 5 if retry_grade else 4,
     }
@@ -255,6 +427,8 @@ def test_all_workers_share_the_saved_learner_workflow(tmp_path, monkeypatch, ret
 
 def test_missing_published_material_blocks_teaching_and_assessment(tmp_path, monkeypatch):
     configure_workers(tmp_path, monkeypatch, omitted_objective="abstraction")
+    # Model an objective outside the catalogue's teaching coverage.
+    monkeypatch.setattr("app.tutor_runtime.MATERIALS", ())
     model = ScriptedProvider()
     monkeypatch.setattr(httpx, "post", model.respond)
     with TestClient(create_app()) as learner:
@@ -276,15 +450,114 @@ def test_missing_published_material_blocks_teaching_and_assessment(tmp_path, mon
     assert model.calls["tutor"] == model.calls["assessment"] == []
 
 
-@pytest.mark.parametrize(("enabled", "expected_leases"), [
-    ((), [30]),
-    (("planner",), [30, 70]),
-    (("tutor",), [50]),
-    (("assessment",), [65]),
-    (("planner", "tutor", "assessment"), [65, 70]),
-])
-def test_worker_deadlines_preserve_standalone_and_combined_runtime(tmp_path, monkeypatch, enabled, expected_leases):
+def test_generated_objective_can_start_without_tutor_material_file(tmp_path, monkeypatch):
     configure_workers(tmp_path, monkeypatch)
+    monkeypatch.delenv("TUTOR_MATERIALS")
+    route = draft_route()
+    statement = "Explain what callers can rely on when a task tracker changes its storage."
+    route["courses"][0]["objectives"][0]["statement"] = statement
+    monkeypatch.setattr(f"{__name__}.draft_route", lambda: route)
+    model = ScriptedProvider()
+    monkeypatch.setattr(httpx, "post", model.respond)
+
+    with TestClient(create_app()) as learner:
+        sign_in(learner, "learner")
+        preview = post(learner, "/actions/goal-previews", "preview", goal="Software architecture")
+        post(learner, "/actions/curricula", "publish", preview_id=preview["preview_id"])
+        opened = post(learner, "/actions" + ENTRY, "open", start_as_planned=True)
+        path = f"/actions/sessions/{opened['session_id']}/turns"
+        outage = post(learner, path, "start", kind="start")
+        assert outage["http_status"] == 503 and outage["issue"]["retryable"]
+        taught = post(learner, path, "start", kind="start")
+        assert taught["reply"] and taught["source_references"]
+        assert model.calls["tutor"][-1]["objective"]["statement"] == statement
+        assert set(model.calls["tutor"][-1]["material_kinds"].values()) == {"approved catalogue summary"}
+
+
+def test_librechat_actions_preserve_safe_errors_and_ownership(tmp_path, monkeypatch):
+    configure_workers(tmp_path, monkeypatch)
+    model = ScriptedProvider()
+    monkeypatch.setattr(httpx, "post", model.respond)
+    app = create_app()
+    with TestClient(app) as learner, TestClient(app) as other:
+        unauthenticated = other.get("/actions/curricula/active")
+        assert unauthenticated.status_code == 200
+        assert unauthenticated.json()["http_status"] == 401
+        assert other.get("/curricula/active").status_code == 401
+        sign_in(learner, "learner")
+        sign_in(other, "other")
+        preview = post(learner, "/goal-previews", "preview", goal="Software architecture")
+        post(learner, "/curricula", "publish", preview_id=preview["preview_id"])
+        blocked = post(learner, "/actions" + SUCCESSOR, "blocked", start_as_planned=True)
+        assert blocked["http_status"] == 409 and blocked["issue"]["affected_refs"] == ["interface_contracts"]
+        opened = post(learner, ENTRY, "open", start_as_planned=True)
+        path = f"/sessions/{opened['session_id']}"
+        denied = other.get("/actions" + path).json()
+        missing = other.get("/actions/sessions/unknown").json()
+        assert denied == missing and denied["http_status"] == 404
+        assert other.get(path).status_code == 404
+
+
+@pytest.mark.parametrize("overlap", ["unrelated", "same", "shared"])
+def test_assessment_checks_prompt_history_for_each_items_objectives(tmp_path, monkeypatch, overlap):
+    prior_prompt = "A queue switches its storage to a table. What can callers expect under its published contract?"
+
+    class HistoryProvider(ScriptedProvider):
+        def assess(self, payload):
+            result = super().assess(payload)
+            if "snapshot" not in result:
+                return result
+            items = result["snapshot"]["items"]
+            if payload["scope"]["purpose"] == "targeted_check" or overlap == "same":
+                target = items[0]
+            else:
+                target = items[1]
+            if payload["scope"]["purpose"] == "course_completion" and overlap == "shared":
+                other = items.pop(0)
+                for field in ("criteria", "source_references", "permitted_excerpts"):
+                    target[field].extend(other[field])
+            target["presentation"]["prompt"] = prior_prompt
+            result["presentation"]["items"] = [item["presentation"] for item in items]
+            return result
+
+    configure_workers(tmp_path, monkeypatch)
+    model = HistoryProvider()
+    monkeypatch.setattr(httpx, "post", model.respond)
+    with TestClient(create_app()) as learner:
+        sign_in(learner, "learner")
+        preview = post(learner, "/goal-previews", "preview", goal="Software architecture")
+        post(learner, "/curricula", "publish", preview_id=preview["preview_id"])
+        opened = post(learner, ENTRY, "open", start_as_planned=True)
+        session = f"/sessions/{opened['session_id']}"
+        targeted = post(learner, session+"/assessments", "targeted",
+                        purpose="targeted_check", objective_ids=["spec_parts"])
+        previous, = targeted["presentation"]["items"]
+        post(learner, f"/attempts/{targeted['attempt_id']}/submission", "target-submit",
+             answers=[{"item_id": previous["id"], "text": ANSWER["spec_parts"]}])
+        post(learner, session+"/finish-study", "finish", assignment_revision=opened["assignment_revision"])
+        attempt = post(learner, session+"/assessments", "completion")
+        if overlap == "unrelated":
+            assert attempt["status"] == "open", attempt["issue"]
+            assert attempt["presentation"]["items"][1]["prompt"] == previous["prompt"]
+        else:
+            assert attempt["status"] == "preparing" and attempt["issue"]["retryable"]
+            assert "too similar" in attempt["issue"]["reason"]
+        assert prior_prompt not in json.dumps(model.calls["assessment"][-1]["exclusions"])
+        assert "prior_prompts_by_objective" not in model.calls["assessment"][-1]["exclusions"]
+
+
+@pytest.mark.parametrize(("enabled", "search", "expected_leases"), [
+    ((), False, [30]),
+    (("planner",), True, [30, 146]),
+    (("tutor",), True, [58]),
+    (("assessment",), True, [65]),
+    (("planner", "tutor", "assessment"), True, [65, 146]),
+    (("planner", "tutor", "assessment"), False, [65, 70]),
+])
+def test_worker_deadlines_preserve_standalone_and_combined_runtime(tmp_path, monkeypatch, enabled, search, expected_leases):
+    configure_workers(tmp_path, monkeypatch)
+    if not search:
+        monkeypatch.delenv("TEACHING_SEARCH_URL")
     for role in ("planner", "tutor", "assessment"):
         if role not in enabled:
             monkeypatch.delenv(f"{role.upper()}_BASE_URL")

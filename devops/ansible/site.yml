@@ -1,0 +1,14 @@
+---
+- name: Deploy adaptive tutoring DevOps stack
+  hosts: local
+  gather_facts: false
+  vars:
+    deployment_namespace: spe-devops
+    app_image: spe-app:local
+    deployment_overlay: base
+    deployment_container_runtime: cri
+  roles:
+    - prerequisites
+    - namespace
+    - secrets
+    - application

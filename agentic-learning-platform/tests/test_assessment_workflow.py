@@ -10,6 +10,7 @@ from app.agents.planner.workbench import WorkbenchPlanner
 from app.agents.tutor.workbench import WorkbenchTutor
 from app.api.learner_app import create_learner_app
 from app.contracts.models import StudyRecommendation
+from app.db.assessment_repository import AssessmentRepository
 from app.db.database import OrchestratorDatabase
 
 ACCOUNTS = {"a": "test-secret-a", "b": "test-secret-b"}
@@ -49,6 +50,35 @@ def submit_url(attempt):
 
 def answer(item, text):
     return {"item_id": item["id"], "text": text, "working": "Apply it to the scenario." if text else ""}
+
+
+def test_old_open_assessment_without_required_reasoning_cannot_clear_course(tmp_path):
+    database = OrchestratorDatabase(tmp_path / "legacy.db")
+    app = create_learner_app(database, ACCOUNTS, WorkbenchPlanner(), WorkbenchTutor(), WorkbenchAssessment())
+    with TestClient(app) as learner:
+        sign_in(learner, "a")
+        state = route(learner)
+        session = f"/sessions/{state['session_id']}"
+        post(learner, session+"/finish-study", "finish", assignment_revision=state["assignment_revision"])
+        attempt = post(learner, session+"/assessments", "prepare")
+        with database.transaction(write=True) as db:
+            saved = AssessmentRepository.get_in(db, "a", attempt["attempt_id"])
+            snapshot = saved.prepared.snapshot
+            first, second = snapshot.items
+            factual = first.criteria[0].model_copy(update={"reasoning_required": False})
+            snapshot = snapshot.model_copy(update={
+                "items": (first.model_copy(update={"criteria": (factual,)}), second),
+            })
+            prepared = saved.prepared.model_copy(update={"snapshot": snapshot})
+            AssessmentRepository.save(db, "a", saved.model_copy(update={"prepared": prepared}))
+        rejected = post(learner, submit_url(attempt), "submit", answers=[
+            answer(items(attempt)[0], SPEC), answer(items(attempt)[1], ABSTRACTION),
+        ])
+        assert rejected["status"] == "failed" and rejected["issue"]["code"] == "snapshot_invalid"
+        assert rejected["issue"]["affected_refs"] == ["spec_parts"]
+        assert not learner.get("/curricula/active").json()["courses"][1]["available"]
+        replacement = post(learner, session+"/assessments", "prepare-replacement")
+        assert replacement["status"] == "open"
 
 
 def test_advancing_objectives_resumes_without_skipping_or_grading(tmp_path):

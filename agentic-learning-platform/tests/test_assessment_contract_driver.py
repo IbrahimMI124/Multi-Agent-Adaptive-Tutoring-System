@@ -231,15 +231,25 @@ def test_prepare_validator_rejects_damaged_assessment_stub(damage):
     assert not valid_preparation(request, prepared)
 
 
-def test_api_rejects_preparation_disclosing_private_reference(tmp_path):
-    class LeakingAssessment(WorkbenchAssessment):
+@pytest.mark.parametrize("damage", ["leaked_reference", "malformed_report"])
+def test_api_retries_rejected_preparation_without_presenting_it(tmp_path, damage):
+    class FaultyAssessment(WorkbenchAssessment):
+        def __init__(self):
+            self.requests = []
+
         def prepare_assessment(self, request):
+            self.requests.append(request)
             report = super().prepare_assessment(request)
+            if len(self.requests) > 1:
+                return report
+            if damage == "malformed_report":
+                return None
             leaked = report.output.snapshot.items[0].reference_solution
             presentation = report.output.presentation.model_copy(update={'instructions': leaked})
             return report.model_copy(update={'output': report.output.model_copy(update={'presentation': presentation})})
+    assessment = FaultyAssessment()
     app = create_learner_app(OrchestratorDatabase(tmp_path / 'leaking.sqlite'), {'learner': 'test-password'},
-                             WorkbenchPlanner(), WorkbenchTutor(), LeakingAssessment())
+                             WorkbenchPlanner(), WorkbenchTutor(), assessment)
     with TestClient(app) as learner:
         assert learner.post('/auth/session', json={'username': 'learner', 'password': 'test-password'}).status_code == 204
         preview = post(learner, '/goal-previews', request_id='preview', goal='Software architecture')
@@ -248,9 +258,13 @@ def test_api_rejects_preparation_disclosing_private_reference(tmp_path):
         root = '/sessions/' + state['session_id']
         post(learner, root + '/finish-study', request_id='finish', assignment_revision=state['assignment_revision'])
         attempt = post(learner, root + '/assessments', request_id='assessment')
-        assert attempt['status'] == 'failed' and attempt['issue']['code'] == 'invalid_output'
+        assert attempt['status'] == 'preparing' and attempt['issue']['code'] == 'invalid_output'
+        assert attempt['issue']['retryable']
         assert attempt['presentation'] is None
         assert not learner.get('/curricula/1').json()['courses'][1]['available']
+        retried = post(learner, f"/attempts/{attempt['attempt_id']}/retry", request_id='retry')
+        assert retried['status'] == 'open' and retried['attempt_id'] == attempt['attempt_id']
+        assert assessment.requests[0] == assessment.requests[1]
 
 
 def test_grounding_io_failure_is_retryable_without_exposing_exception():
@@ -310,8 +324,9 @@ def test_multiobjective_review_handoff_is_scoped_to_active_objective(tmp_path):
         answers = [{'item_id': item['id'], 'text': '', 'working': ''} for item in attempt['presentation']['items']]
         grade = post(learner, '/attempts/' + attempt['attempt_id'] + '/submission', request_id='submit', answers=answers)
         import sqlite3
+        from contextlib import closing
         from app.orchestrator.orchestrator import TeachingSession
-        with sqlite3.connect(tmp_path / 'multi.sqlite') as database:
+        with closing(sqlite3.connect(tmp_path / 'multi.sqlite')) as database:
             raw = database.execute('SELECT session_json FROM study_sessions WHERE session_id=?', (state['session_id'],)).fetchone()[0]
         restored = TeachingSession.model_validate_json(raw)
         assert set(restored.remediation_feedback_by_objective) == {'spec_parts', 'abstraction'}

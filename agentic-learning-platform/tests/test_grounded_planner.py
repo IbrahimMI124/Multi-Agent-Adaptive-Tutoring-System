@@ -7,12 +7,14 @@ from fastapi.testclient import TestClient
 from app.agents.assessment.workbench import WorkbenchAssessment
 from app.agents.planner.catalogue import ARCHITECTURE_CATALOGUE, MATERIALS, ArchitectureCatalogue
 from app.agents.planner.schemas import BuildInput, BuildRequest, GoalInput, GoalPreview, PreviewRequest
+from app.agents.planner.workbench import WorkbenchPlanner
 from app.agents.planner.worker import GroundedPlanner
 from app.agents.tutor.workbench import WorkbenchTutor
 from app.api.learner_app import create_learner_app
 from app.contracts.common import References
 from app.db.database import OrchestratorDatabase
 from app.seed_curriculum import PROPOSAL
+from app.services.knowledge_service import MaterialResult
 from app.services.llm_service import ChatCompletionsModel, ModelUnavailable
 
 from .component_fixtures import draft_route
@@ -180,7 +182,7 @@ def build_request(**changes):
     )
 
 
-@pytest.mark.parametrize("invalid", ["unapproved", "syllabus_only", "cycle", "disconnected"])
+@pytest.mark.parametrize("invalid", ["unapproved", "syllabus_only", "cycle", "disconnected", "missing_reasoning"])
 def test_rejects_invalid_or_ungrounded_drafts(invalid):
     draft = draft_route()
     if invalid == "unapproved":
@@ -192,12 +194,54 @@ def test_rejects_invalid_or_ungrounded_drafts(invalid):
             **draft["prerequisites"][0], "upstream_course_id": "architecture_choices",
             "downstream_course_id": "interface_contracts", "upstream_objective_ids": ["justify_choice"],
         })
-    else:
+    elif invalid == "disconnected":
         draft["milestones"][0]["course_ids"] = ["interface_contracts"]
+    else:
+        draft["courses"][0]["objectives"][0]["demonstration"]["reasoning_required"] = False
     request = build_request()
     result = make_planner(ModelDouble(draft)).build_curriculum(request)
     assert result.matches(request) and result.output is None
     assert result.issue.code == "invalid_output"
+
+
+@pytest.mark.parametrize("replace", [False, True], ids=["first-publication", "replacement"])
+def test_publication_rejects_missing_reasoning_from_another_planner(tmp_path, replace):
+    def missing_reasoning(proposal):
+        course, *others = proposal.courses
+        objective, *rest = course.objectives
+        objective = objective.model_copy(update={
+            "demonstration": objective.demonstration.model_copy(update={"reasoning_required": False}),
+        })
+        return proposal.model_copy(update={
+            "courses": (course.model_copy(update={"objectives": (objective, *rest)}), *others),
+        })
+
+    class Planner(WorkbenchPlanner):
+        def build_curriculum(self, request):
+            report = super().build_curriculum(request)
+            return report if replace else report.model_copy(update={"output": missing_reasoning(report.output)})
+
+        def replan_curriculum(self, request):
+            report = super().replan_curriculum(request)
+            return report.model_copy(update={"output": report.output.model_copy(update={
+                "proposal": missing_reasoning(report.output.proposal),
+            })})
+
+    app = create_learner_app(
+        OrchestratorDatabase(tmp_path / "planning.db"), {"learner": "secret"}, Planner(),
+        WorkbenchTutor(), WorkbenchAssessment(),
+    )
+    with TestClient(app) as learner:
+        assert learner.post("/auth/session", json={"username": "learner", "password": "secret"}).status_code == 204
+        preview = post(learner, "/goal-previews", "preview", goal="Software architecture")
+        if replace:
+            original = post(learner, "/curricula", "publish", preview_id=preview["preview_id"])
+            rejected = learner.post("/curricula/1/replan", json={"request_id": "replace", "reason": "Improve coverage"})
+            assert learner.get("/curricula/active").json() == original
+        else:
+            rejected = learner.post("/curricula", json={"request_id": "publish", "preview_id": preview["preview_id"]})
+            assert learner.get("/curricula/active").status_code == 404
+        assert rejected.status_code == 502 and rejected.json()["issue"]["code"] == "invalid_output"
 
 
 def test_respects_requested_source_ids_and_reports_coverage_gaps():
@@ -211,6 +255,28 @@ def test_respects_requested_source_ids_and_reports_coverage_gaps():
     assert planner.build_curriculum(request).issue.code == "insufficient_coverage"
     _, data, _ = model.requests[0]
     assert [item["source_id"] for item in data["materials"]] == [source.source_id]
+
+
+def test_planner_researches_specific_gaps_before_publishing():
+    queries = []
+
+    class SearchLibrary:
+        def lookup(self, query):
+            queries.append(query)
+            return MaterialResult(status="found", materials=MATERIALS[:1] if len(queries) == 1 else MATERIALS[1:])
+
+    model = ModelDouble(
+        {"coverage_gap": "Need source evidence for architecture comparisons.", "search_topics": ["architecture tradeoff analysis"]},
+        draft_route(),
+    )
+    planner = GroundedPlanner(model, SearchLibrary())
+    result = planner.build_curriculum(build_request())
+    assert result.issue is None
+    assert queries[1].topic == "architecture tradeoff analysis"
+    assert len(model.requests) == 2
+    first_ids = {entry["source_id"] for entry in model.requests[0][1]["materials"]}
+    second_ids = {entry["source_id"] for entry in model.requests[1][1]["materials"]}
+    assert first_ids < second_ids
 
 
 def test_model_timeout_returns_retryable_issue_with_the_same_references():

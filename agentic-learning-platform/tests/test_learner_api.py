@@ -9,6 +9,7 @@ from app.db.database import OrchestratorDatabase
 from app.agents.assessment.workbench import WorkbenchAssessment
 from app.agents.planner.workbench import WorkbenchPlanner
 from app.agents.tutor.workbench import WorkbenchTutor
+from .fakes.planner import FixturePlanner
 
 ACCOUNTS = {"learner_a": "fixture-secret-a", "learner_b": "fixture-secret-b"}
 
@@ -64,16 +65,17 @@ def test_two_signed_in_learners_do_not_share_curricula_or_sessions(api):
         assert forged.status_code == 422
         assert a.get(f"/sessions/{sid}").json() == resumed.json()
 
-        other_preview = b.post("/goal-previews", json={"request_id": "preview", "goal": "Another goal"}).json()
+        other_goal = "Design reliable software interfaces"
+        other_preview = b.post("/goal-previews", json={"request_id": "preview", "goal": other_goal}).json()
         assert b.post("/curricula", json={**selection, "preview_id": other_preview["preview_id"]}).status_code == 200
-        assert b.get("/curricula/1").json()["curriculum"]["proposal"]["goal"] == "Another goal"
+        assert b.get("/curricula/1").json()["curriculum"]["proposal"]["goal"] == other_goal
         assert b.post(entry, json=entry_input).json()["session_id"] != sid
 
 
 def test_unauthenticated_and_cross_origin_mutations_are_rejected_and_logout_revokes(api):
     app, _ = api
     with TestClient(app) as browser, TestClient(app) as action:
-        payload = {"request_id": "one", "goal": "My goal"}
+        payload = {"request_id": "one", "goal": "Software architecture"}
         assert browser.post("/goal-previews", json=payload).status_code == 401
         assert browser.post("/auth/session", json={"username": "learner_a", "password": "wrong"}).status_code == 401
         sign_in(browser, "learner_a")
@@ -84,6 +86,34 @@ def test_unauthenticated_and_cross_origin_mutations_are_rejected_and_logout_revo
         assert action.post("/goal-previews", json=payload, headers=binding).status_code == 200
         assert browser.delete("/auth/session").status_code == 204
         assert action.post("/goal-previews", json=payload, headers=binding).status_code == 401
+
+
+def test_workbench_cannot_publish_or_replan_from_an_old_off_topic_preview(api):
+    app, db = api
+    old_app = create_learner_app(db, ACCOUNTS, FixturePlanner(), WorkbenchTutor(), WorkbenchAssessment())
+    with TestClient(old_app) as previous:
+        sign_in(previous, "learner_a")
+        result = previous.post("/goal-previews", json={
+            "request_id": "old-preview", "goal": "Learn model compression",
+        })
+        assert result.status_code == 200
+        stale_id = result.json()["preview_id"]
+
+    with TestClient(app) as client:
+        sign_in(client, "learner_a")
+        publish = client.post("/curricula", json={"request_id": "publish-old", "preview_id": stale_id})
+        assert publish.status_code == 422 and publish.json()["issue"]["code"] == "insufficient_coverage"
+        supported = client.post("/goal-previews", json={
+            "request_id": "supported-preview", "goal": "Learn software architecture",
+        }).json()
+        assert client.post("/curricula", json={
+            "request_id": "publish-supported", "preview_id": supported["preview_id"],
+        }).status_code == 200
+        replan = client.post("/curricula/1/replan", json={
+            "request_id": "replan-old", "reason": "Change subject", "updated_preview_id": stale_id,
+        })
+        assert replan.status_code == 422 and replan.json()["issue"]["code"] == "insufficient_coverage"
+        assert client.get("/curricula/active").json()["curriculum"]["version"] == 1
 
 
 def test_expired_session_and_required_entry_choice(api):

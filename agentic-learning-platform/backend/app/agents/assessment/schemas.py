@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from hashlib import sha256
 from typing import Literal
 
@@ -41,6 +42,20 @@ class Exclusions(Contract):
     scenario_fingerprints: tuple[str, ...] = ()
     value_fingerprints: tuple[str, ...] = ()
     answer_fingerprints: tuple[str, ...] = ()
+    prior_prompts_by_objective: dict[str, tuple[str, ...]] | None = None
+
+    def prompts_for(self, objective_ids: Iterable[str]) -> tuple[str, ...]:
+        if self.prior_prompts_by_objective is None:
+            return self.prior_prompts
+        return tuple(dict.fromkeys(
+            prompt for oid in objective_ids for prompt in self.prior_prompts_by_objective.get(oid, ())
+        ))
+
+    def excludes_prompt(self, prompt: str, objective_ids: Iterable[str]) -> bool:
+        fingerprint = prompt_fingerprint(prompt)
+        if self.prior_prompts_by_objective is None:
+            return fingerprint in self.prompt_fingerprints
+        return any(fingerprint == prompt_fingerprint(previous) for previous in self.prompts_for(objective_ids))
 
 
 class SelectionContext(Contract):
@@ -99,6 +114,14 @@ class PrivateItem(Contract):
     source_references: tuple[SourceReference, ...] = ()
     permitted_excerpts: tuple[str, ...] = ()
 
+    @property
+    def objective_ids(self) -> frozenset[str]:
+        return frozenset(criterion.objective_id for criterion in self.criteria)
+
+    @property
+    def requires_visible_reasoning(self) -> bool:
+        return any(criterion.required and criterion.reasoning_required for criterion in self.criteria)
+
 
 class GradingSnapshot(Contract):
     attempt_id: str
@@ -136,6 +159,23 @@ class Prepared(Contract):
         if self.presentation.items != tuple(i.presentation for i in self.snapshot.items):
             raise ValueError("Presentation does not match the saved item order or content")
         return self
+
+
+def missing_required_reasoning(syllabus: Course, snapshot: GradingSnapshot) -> tuple[str, ...]:
+    needs_reasoning = {objective.id for objective in syllabus.objectives if objective.requires_reasoning}
+    covered = {
+        criterion.objective_id for item in snapshot.items for criterion in item.criteria
+        if criterion.required and criterion.reasoning_required
+    }
+    missing = needs_reasoning - covered
+    return tuple(oid for oid in snapshot.scope.objective_ids if oid in missing)
+
+
+def has_deterministic_reasoning(snapshot: GradingSnapshot) -> bool:
+    return any(
+        criterion.method == "deterministic" and criterion.reasoning_required
+        for item in snapshot.items for criterion in item.criteria
+    )
 
 
 class Answer(Contract):
