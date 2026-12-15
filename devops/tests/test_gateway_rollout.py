@@ -21,3 +21,8 @@ def test_gateway_retains_healthy_replicas_and_drains_connections():
     assert 'maxUnavailable: 0' in deployment[0]
     assert 'preStop:' in deployment[0] and '- sleep 5' in deployment[0]
     assert 'minReplicas: 2' in autoscaler[0]
+
+
+def test_gateway_forwards_the_browser_host_including_its_port():
+    config = Path(__file__).resolve().parents[1] / 'k8s/base/nginx.conf'
+    assert 'proxy_set_header Host $http_host;' in config.read_text()
